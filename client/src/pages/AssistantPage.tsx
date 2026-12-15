@@ -17,6 +17,7 @@ import {
 
 import { PRODUCT, SUGGESTIONS, type ChatResponse } from '@quantumnexus/shared';
 
+import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { Panel } from '../components/ui';
 import { apiPost } from '../lib/api';
@@ -55,6 +56,7 @@ function paramString(params: Record<string, unknown>, key: string): string | und
 export function AssistantPage() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const confirm = useConfirm();
   const setSimulationPrefill = useAppStore((state) => state.setSimulationPrefill);
   const [messages, setMessages] = useState<Message[]>([
     { id: 'welcome', role: 'assistant', text: WELCOME }
@@ -157,7 +159,7 @@ export function AssistantPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300">{PRODUCT.assistantNameTitle}</p>
+          <p className="text-2xs font-semibold uppercase tracking-[0.18em] text-brand-300">{PRODUCT.assistantNameTitle}</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Talk to the determinism engine</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
             Intent-aware, grounded in the live catalogue. The assistant never invents an entry — it queries the same
@@ -166,14 +168,22 @@ export function AssistantPage() {
         </div>
         <button
           type="button"
-          onClick={() => {
+          onClick={async () => {
+            if (messages.length > 1) {
+              const ok = await confirm({
+                title: 'Start a new conversation?',
+                description: 'The current messages will be cleared from this page. Nothing is deleted on the server.',
+                confirmLabel: 'Start new'
+              });
+              if (!ok) return;
+            }
             setMessages([{ id: 'welcome', role: 'assistant', text: WELCOME }]);
             setConversationId(undefined);
-            inputRef.current?.focus();
+            window.setTimeout(() => inputRef.current?.focus(), 0);
           }}
           className="btn text-xs"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           New conversation
         </button>
       </div>
@@ -181,18 +191,18 @@ export function AssistantPage() {
       <div className="grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
         <section className="card flex min-h-[620px] flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-400 to-brand-600">
-                <Bot className="h-4 w-4 text-[#14041d]" />
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-500">
+                <Bot className="h-4 w-4 text-on-brand" aria-hidden="true" />
               </div>
-              <div>
-                <p className="text-xs font-semibold text-ink">{PRODUCT.assistantNameTitle}</p>
-                <p className="text-[10px] text-ink-faint">grounded · deterministic · {PRODUCT.assistantModel}</p>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-ink">{PRODUCT.assistantNameTitle}</p>
+                <p className="truncate text-3xs text-ink-faint">grounded · deterministic · {PRODUCT.assistantModel}</p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/5 px-2 py-1 text-[10px] font-semibold text-emerald-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              online
+            <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface-raised px-2 py-1 text-3xs font-semibold text-ink-muted sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-400" aria-hidden="true" />
+              engine-grounded
             </span>
           </div>
 
@@ -203,7 +213,7 @@ export function AssistantPage() {
                   className={cx(
                     'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border',
                     message.role === 'user'
-                      ? 'border-line bg-white/5 text-ink-muted'
+                      ? 'border-line bg-surface-raised text-ink-muted'
                       : 'border-brand-400/30 bg-brand-400/10 text-brand-300'
                   )}
                 >
@@ -228,7 +238,7 @@ export function AssistantPage() {
                           key={`${message.id}-action-${index}`}
                           type="button"
                           onClick={() => runAction(action)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-400/30 bg-brand-400/5 px-2.5 py-1.5 text-[11px] font-semibold text-brand-200 transition-colors hover:bg-brand-400/10"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-400/30 bg-brand-400/5 px-2.5 py-1.5 text-2xs font-semibold text-brand-200 transition-colors hover:bg-brand-400/10"
                         >
                           {action.type === 'run_simulation' ? (
                             <FlaskConical className="h-3 w-3" />
@@ -245,7 +255,7 @@ export function AssistantPage() {
                   ) : null}
 
                   {message.metadata ? (
-                    <p className="mt-1.5 text-[10px] text-ink-faint">
+                    <p className="mt-1.5 text-3xs text-ink-faint">
                       {message.metadata.model} · {message.metadata.tokensUsed} tokens · {message.metadata.latencyMs}ms
                     </p>
                   ) : null}
@@ -259,9 +269,10 @@ export function AssistantPage() {
                   <Sparkles className="h-3.5 w-3.5" />
                 </div>
                 <div className="inline-flex items-center gap-1 rounded-2xl border border-line bg-surface-sunken/70 px-3 py-2.5">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300 [animation-delay:-0.2s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300 [animation-delay:-0.1s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300" />
+                  <span className="sr-only">The assistant is composing a reply.</span>
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300 [animation-delay:-0.2s]" aria-hidden="true" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300 [animation-delay:-0.1s]" aria-hidden="true" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-300" aria-hidden="true" />
                 </div>
               </div>
             ) : null}
@@ -276,6 +287,7 @@ export function AssistantPage() {
                   onClick={() => send(suggestion)}
                   disabled={chat.isPending}
                   className="chip transition-colors hover:border-brand-400/40 hover:text-brand-200 disabled:opacity-50"
+                  title={chat.isPending ? 'Wait for the current reply' : 'Send this suggestion'}
                 >
                   {suggestion}
                 </button>
@@ -305,16 +317,27 @@ export function AssistantPage() {
                 rows={2}
                 maxLength={600}
                 placeholder={`Ask about ${PRODUCT.entityArticle} ${PRODUCT.entitySingular}, a category, the seed, or a scenario…`}
-                className="textarea resize-none"
+                className="textarea min-w-0 flex-1 resize-none"
               />
-              <button type="submit" disabled={!input.trim() || chat.isPending} className="btn btn-primary h-[52px] px-4" aria-label="Send message">
-                <Send className="h-4 w-4" />
+              <button
+                type="submit"
+                disabled={!input.trim() || chat.isPending}
+                className="btn btn-primary h-13 px-4"
+                aria-label="Send message"
+                title={!input.trim() ? 'Type a message first' : chat.isPending ? 'Waiting for the current reply' : 'Send message'}
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
               </button>
             </form>
-            <p className="mt-1.5 flex items-center gap-1 text-[10px] text-ink-faint">
-              <CornerDownLeft className="h-3 w-3" />
-              Enter to send · Shift+Enter for a new line · responses are deterministic
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-3xs text-ink-faint">
+              <span className="flex items-center gap-1">
+                <CornerDownLeft className="h-3 w-3" aria-hidden="true" />
+                Enter to send · Shift+Enter for a new line · responses are deterministic
+              </span>
+              <span className="font-mono" aria-live="polite">
+                {input.length}/600
+              </span>
+            </div>
           </div>
         </section>
 
@@ -331,7 +354,7 @@ export function AssistantPage() {
                   <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-300" />
                   <span>
                     <span className="block text-xs font-semibold text-ink">{item.title}</span>
-                    <span className="block text-[11px] text-ink-muted">{item.body}</span>
+                    <span className="block text-2xs text-ink-muted">{item.body}</span>
                   </span>
                 </li>
               ))}
@@ -346,7 +369,8 @@ export function AssistantPage() {
                   type="button"
                   onClick={() => send(suggestion)}
                   disabled={chat.isPending}
-                  className="rounded-lg border border-line bg-surface-sunken/60 px-2.5 py-1.5 text-left text-[11px] text-ink-muted transition-colors hover:border-brand-400/40 hover:text-ink disabled:opacity-50"
+                  className="rounded-lg border border-line bg-surface-sunken/60 px-2.5 py-1.5 text-left text-2xs text-ink-muted transition-colors hover:border-brand-400/40 hover:text-ink disabled:opacity-50"
+                  title={chat.isPending ? 'Wait for the current reply' : 'Send this example'}
                 >
                   {suggestion}
                 </button>
@@ -356,7 +380,7 @@ export function AssistantPage() {
 
           <Panel title="Telemetry" description="Last response from the assistant.">
             {lastMetadata ? (
-              <dl className="grid grid-cols-2 gap-2 text-[11px]">
+              <dl className="grid grid-cols-2 gap-2 text-2xs">
                 <div className="rounded-lg border border-line bg-surface-sunken/50 px-2 py-1.5">
                   <dt className="text-ink-faint">Model</dt>
                   <dd className="font-mono text-ink">{lastMetadata.model}</dd>
@@ -375,11 +399,11 @@ export function AssistantPage() {
                 </div>
               </dl>
             ) : (
-              <p className="text-[11px] text-ink-faint">Send a message to see deterministic latency and token estimates.</p>
+              <p className="text-2xs text-ink-faint">Send a message to see deterministic latency and token estimates.</p>
             )}
           </Panel>
 
-          <div className="rounded-xl border border-line bg-surface p-3 text-[11px] text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface p-3 text-2xs text-ink-muted">
             <p className="flex items-center gap-1.5 font-semibold text-ink">
               <Sparkles className="h-3.5 w-3.5 text-brand-300" />
               {PRODUCT.name} · {PRODUCT.assistantName}

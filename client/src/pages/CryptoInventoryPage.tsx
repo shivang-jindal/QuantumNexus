@@ -30,8 +30,9 @@ import {
 } from '@quantumnexus/shared';
 
 import { AssetEditDialog } from '../components/AssetEditDialog';
+import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
-import { ErrorNote, Panel, SectionHeading, Spinner, StatCard } from '../components/ui';
+import { EmptyState, ErrorNote, FieldError, Panel, SectionHeading, Spinner, StatCard } from '../components/ui';
 import { apiDelete, apiGet, apiPost, buildQuery } from '../lib/api';
 import { cx, downloadJson, downloadText } from '../lib/format';
 
@@ -65,10 +66,10 @@ const standards = [
 ];
 
 const BAND_TONE: Record<AttentionBand, string> = {
-  low: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
-  medium: 'border-sky-400/30 bg-sky-400/10 text-sky-200',
-  high: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
-  critical: 'border-rose-400/30 bg-rose-400/10 text-rose-200'
+  low: 'border-positive/30 bg-positive/10 text-positive',
+  medium: 'border-info/30 bg-info/10 text-info',
+  high: 'border-caution/30 bg-caution/10 text-caution',
+  critical: 'border-critical/30 bg-critical/10 text-critical'
 };
 
 function today(): string {
@@ -111,42 +112,42 @@ function ReadinessPanel({ report }: { report: InventoryReport }) {
           value={report.averageAttentionScore}
           hint="Heuristic 0–100 across this scope"
           icon={<ShieldAlert className="h-4 w-4" />}
-          tone="text-amber-300"
+          tone="text-caution"
         />
         <StatCard
           label="Long-lived data"
           value={report.longLivedCount}
           hint="HNDL exposure to prioritize"
           icon={<KeyRound className="h-4 w-4" />}
-          tone="text-rose-300"
+          tone="text-critical"
         />
         <StatCard
           label="Overdue targets"
           value={report.overdueCount}
           hint={`${report.dueSoonCount} due within 90 days`}
           icon={<ShieldAlert className="h-4 w-4" />}
-          tone="text-rose-300"
+          tone="text-critical"
         />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
+          <p className="text-3xs font-semibold uppercase tracking-[0.16em] text-ink-faint">
             Migration status distribution
           </p>
           <ul className="mt-2 space-y-2">
             {statusRows.map(({ status, count, weight }) => (
               <li key={status}>
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-2xs">
                   <span className="text-ink-muted">
                     {status}
                     <span className="ml-1 text-ink-faint">· weight {weight}</span>
                   </span>
                   <span className="font-mono text-ink-faint">{count}</span>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/5">
+                <div className="track mt-1 h-1.5">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-fuchsia-500 to-amber-300"
+                    className="h-full rounded-full bg-brand-400"
                     style={{ width: `${report.total ? (count / report.total) * 100 : 0}%` }}
                   />
                 </div>
@@ -165,7 +166,7 @@ function ReadinessPanel({ report }: { report: InventoryReport }) {
         </div>
 
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Attention queue</p>
+          <p className="text-3xs font-semibold uppercase tracking-[0.16em] text-ink-faint">Attention queue</p>
           {report.attention.length ? (
             <ol className="mt-2 space-y-1.5">
               {report.attention.map((item, index) => (
@@ -173,10 +174,10 @@ function ReadinessPanel({ report }: { report: InventoryReport }) {
                   key={item.id}
                   className="flex items-center gap-2 rounded-lg border border-line bg-surface-sunken/45 px-2.5 py-2"
                 >
-                  <span className="font-mono text-[10px] text-ink-faint">0{index + 1}</span>
+                  <span className="font-mono text-3xs text-ink-faint">0{index + 1}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-ink">{item.system}</p>
-                    <p className="truncate text-[10px] text-ink-faint">
+                    <p className="truncate text-3xs text-ink-faint">
                       {item.factors.join(' · ') || 'No elevated heuristic factors'}
                     </p>
                   </div>
@@ -187,7 +188,7 @@ function ReadinessPanel({ report }: { report: InventoryReport }) {
           ) : (
             <p className="mt-2 text-xs text-ink-faint">No inventory items in this scope yet.</p>
           )}
-          <div className="mt-3 rounded-lg border border-fuchsia-200/10 bg-fuchsia-300/[.035] p-3 text-[10px] leading-relaxed text-ink-muted">
+          <div className="mt-3 rounded-lg border border-line bg-surface-sunken/45 p-3 text-3xs leading-relaxed text-ink-muted">
             Readiness averages status weights (Migrated 100, In progress 70, Planned 40, Assessing 15, Exception 25,
             others 0). Target dates are compared with {report.asOf}; migrated and exception records are excluded from
             overdue counts. Review the underlying protocols before making migration decisions.
@@ -201,9 +202,11 @@ function ReadinessPanel({ report }: { report: InventoryReport }) {
 export function CryptoInventoryPage() {
   const [projectId, setProjectId] = useState('');
   const [form, setForm] = useState<CryptoAssetInput>(blank);
+  const [submitted, setSubmitted] = useState(false);
   const [editing, setEditing] = useState<CryptoAsset | null>(null);
   const [filters, setFilters] = useState<InventoryQuery>({ sort: 'system' });
   const { addToast } = useToast();
+  const confirm = useConfirm();
   const client = useQueryClient();
 
   const projects = useQuery({
@@ -252,6 +255,7 @@ export function CryptoInventoryPage() {
     mutationFn: () => apiPost<{ asset: CryptoAsset }>(`/workspaces/${encodeURIComponent(effectiveId)}/assets`, form),
     onSuccess: (data) => {
       setForm(blank);
+      setSubmitted(false);
       invalidateInventory();
       addToast({ type: 'success', title: 'Inventory item added', message: data.asset.system });
     }
@@ -327,13 +331,23 @@ export function CryptoInventoryPage() {
         title="Inventory scope"
         description="Each existing workspace can represent a system, team, or organization inventory scope."
       >
-        <label className="label">
+        <label className="label" htmlFor="inventory-scope">
           Current scope
           <select
+            id="inventory-scope"
             className="input mt-1 max-w-xl"
             value={effectiveId}
             onChange={(event) => setProjectId(event.target.value)}
+            disabled={projects.isPending || !projects.data?.projects.length}
+            title={
+              projects.isPending
+                ? 'Loading workspaces…'
+                : !projects.data?.projects.length
+                  ? 'Create a workspace first'
+                  : undefined
+            }
           >
+            {projects.isPending ? <option value="">Loading scopes…</option> : null}
             {projects.data?.projects.map((project) => (
               <option key={project.id} value={project.id}>
                 {project.name}
@@ -343,9 +357,17 @@ export function CryptoInventoryPage() {
         </label>
         {projects.isPending ? <Spinner label="Loading scopes…" /> : null}
         {projects.data?.projects.length === 0 ? (
-          <p className="mt-3 text-sm text-ink-muted">Create a workspace first to establish an inventory scope.</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-line px-3 py-3 text-xs text-ink-muted">
+            <span>No workspace yet. Create one to establish an inventory scope.</span>
+            <Link to="/workspaces" className="btn text-xs">
+              Create workspace
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         ) : null}
-        {projects.isError ? <ErrorNote message={(projects.error as Error).message} /> : null}
+        {projects.isError ? (
+          <ErrorNote message={(projects.error as Error).message} onRetry={() => void projects.refetch()} />
+        ) : null}
       </Panel>
 
       {!effectiveId ? null : (
@@ -368,19 +390,25 @@ export function CryptoInventoryPage() {
                 type="button"
                 className="btn text-xs"
                 disabled={activeFilters === 0 && filters.sort === 'system'}
+                title={
+                  activeFilters === 0 && filters.sort === 'system'
+                    ? 'No filters are active'
+                    : 'Clear filters and restore the default sort'
+                }
                 onClick={() => setFilters({ sort: 'system' })}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Reset
               </button>
             }
           >
-            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[1.4fr_repeat(4,1fr)_1fr]">
-              <label className="label">
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_minmax(0,1fr)]">
+              <label className="label" htmlFor="inventory-search">
                 Search
                 <div className="relative mt-1">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
                   <input
+                    id="inventory-search"
                     className="input pl-8"
                     maxLength={160}
                     value={filters.q ?? ''}
@@ -389,9 +417,10 @@ export function CryptoInventoryPage() {
                   />
                 </div>
               </label>
-              <label className="label">
+              <label className="label" htmlFor="filter-migration">
                 Migration status
                 <select
+                  id="filter-migration"
                   className="input mt-1"
                   value={filters.migrationStatus ?? ''}
                   onChange={(event) => setEnumFilter('migrationStatus', event.target.value)}
@@ -402,9 +431,10 @@ export function CryptoInventoryPage() {
                   ))}
                 </select>
               </label>
-              <label className="label">
+              <label className="label" htmlFor="filter-target">
                 Target standard
                 <select
+                  id="filter-target"
                   className="input mt-1"
                   value={filters.targetStandard ?? ''}
                   onChange={(event) => setEnumFilter('targetStandard', event.target.value)}
@@ -415,9 +445,10 @@ export function CryptoInventoryPage() {
                   ))}
                 </select>
               </label>
-              <label className="label">
+              <label className="label" htmlFor="filter-sensitivity">
                 Sensitivity
                 <select
+                  id="filter-sensitivity"
                   className="input mt-1"
                   value={filters.dataSensitivity ?? ''}
                   onChange={(event) => setEnumFilter('dataSensitivity', event.target.value)}
@@ -428,9 +459,10 @@ export function CryptoInventoryPage() {
                   ))}
                 </select>
               </label>
-              <label className="label">
+              <label className="label" htmlFor="filter-asset-type">
                 Asset type
                 <select
+                  id="filter-asset-type"
                   className="input mt-1"
                   value={filters.assetType ?? ''}
                   onChange={(event) => setEnumFilter('assetType', event.target.value)}
@@ -441,9 +473,10 @@ export function CryptoInventoryPage() {
                   ))}
                 </select>
               </label>
-              <label className="label">
+              <label className="label" htmlFor="filter-sort">
                 Sort
                 <select
+                  id="filter-sort"
                   className="input mt-1"
                   value={filters.sort}
                   onChange={(event) =>
@@ -456,10 +489,12 @@ export function CryptoInventoryPage() {
                 </select>
               </label>
             </div>
-            <p className="mt-2 text-[11px] text-ink-faint">
+            <p className="mt-2 text-2xs text-ink-faint" aria-live="polite">
               {assets.data
                 ? `${assets.data.matched} of ${assets.data.total} inventory items match this view.`
-                : 'Reading inventory…'}
+                : assets.isError
+                  ? 'Inventory unavailable.'
+                  : 'Reading inventory…'}
             </p>
           </Panel>
 
@@ -469,21 +504,28 @@ export function CryptoInventoryPage() {
           >
             <form
               className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+              noValidate
               onSubmit={(event) => {
                 event.preventDefault();
+                setSubmitted(true);
+                if (!form.system.trim() || !form.algorithm.trim()) return;
                 add.mutate();
               }}
             >
               <label className="label sm:col-span-2">
-                System or service
+                System or service <span className="text-critical">*</span>
                 <input
                   className="input mt-1"
-                  required
                   maxLength={160}
                   value={form.system}
                   onChange={(event) => update('system', event.target.value)}
                   placeholder="Customer API gateway"
+                  aria-invalid={submitted && !form.system.trim()}
+                  aria-describedby={submitted && !form.system.trim() ? 'add-system-error' : undefined}
                 />
+                {submitted && !form.system.trim() ? (
+                  <FieldError id="add-system-error">Enter the system or service name.</FieldError>
+                ) : null}
               </label>
               <label className="label">
                 Owner
@@ -496,15 +538,19 @@ export function CryptoInventoryPage() {
                 />
               </label>
               <label className="label">
-                Current algorithm
+                Current algorithm <span className="text-critical">*</span>
                 <input
                   className="input mt-1"
-                  required
                   maxLength={120}
                   value={form.algorithm}
                   onChange={(event) => update('algorithm', event.target.value)}
                   placeholder="RSA-2048, ECDSA P-256…"
+                  aria-invalid={submitted && !form.algorithm.trim()}
+                  aria-describedby={submitted && !form.algorithm.trim() ? 'add-algorithm-error' : undefined}
                 />
+                {submitted && !form.algorithm.trim() ? (
+                  <FieldError id="add-algorithm-error">Enter the current algorithm.</FieldError>
+                ) : null}
               </label>
               <label className="label">
                 Protocol / service
@@ -590,7 +636,7 @@ export function CryptoInventoryPage() {
               <label className="label sm:col-span-2 xl:col-span-3">
                 Notes
                 <textarea
-                  className="input mt-1 min-h-16"
+                  className="textarea mt-1 min-h-16"
                   maxLength={2000}
                   value={form.notes}
                   onChange={(event) => update('notes', event.target.value)}
@@ -598,8 +644,8 @@ export function CryptoInventoryPage() {
                 />
               </label>
               <div className="flex items-end">
-                <button className="btn btn-primary w-full" disabled={add.isPending}>
-                  <Plus className="h-4 w-4" />
+                <button className="btn btn-primary w-full" disabled={add.isPending} title={add.isPending ? 'Adding the record…' : undefined}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Add inventory item
                 </button>
               </div>
@@ -616,16 +662,24 @@ export function CryptoInventoryPage() {
                   className="btn text-xs"
                   disabled={!rows.length || exportCsv.isPending}
                   onClick={() => exportCsv.mutate()}
+                  title={
+                    !rows.length
+                      ? 'No inventory rows to export'
+                      : exportCsv.isPending
+                        ? 'Writing the CSV…'
+                        : 'Export the filtered inventory as CSV'
+                  }
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
                   {exportCsv.isPending ? 'Exporting…' : 'Export CSV'}
                 </button>
                 <button
                   className="btn text-xs"
                   disabled={!rows.length}
                   onClick={() => downloadJson('cryptographic-inventory.json', rows)}
+                  title={rows.length ? 'Export the filtered inventory as JSON' : 'No inventory rows to export'}
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   Export JSON
                 </button>
               </div>
@@ -636,70 +690,85 @@ export function CryptoInventoryPage() {
             ) : assets.isError ? (
               <ErrorNote message={(assets.error as Error).message} onRetry={() => void assets.refetch()} />
             ) : rows.length ? (
-              <div className="overflow-x-auto">
+              <div className="table-scroll overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-ink-faint">
+                  <caption className="sr-only">Cryptographic inventory records in this scope</caption>
+                  <thead className="border-b border-line text-ink-faint">
                     <tr>
-                      <th className="p-2">System / owner</th>
-                      <th className="p-2">Current use</th>
-                      <th className="p-2">Sensitivity / longevity</th>
-                      <th className="p-2">Migration</th>
-                      <th className="p-2">Target</th>
-                      <th className="p-2">Attention</th>
-                      <th className="p-2" />
+                      <th scope="col" className="px-2 py-2 text-3xs font-semibold uppercase tracking-[0.12em]">System / owner</th>
+                      <th scope="col" className="px-2 py-2 text-3xs font-semibold uppercase tracking-[0.12em]">Current use</th>
+                      <th scope="col" className="px-2 py-2 text-3xs font-semibold uppercase tracking-[0.12em]">Sensitivity / longevity</th>
+                      <th scope="col" className="px-2 py-2 text-3xs font-semibold uppercase tracking-[0.12em]">Migration</th>
+                      <th scope="col" className="px-2 py-2 text-3xs font-semibold uppercase tracking-[0.12em]">Target</th>
+                      <th scope="col" className="px-2 py-2 text-3xs font-semibold uppercase tracking-[0.12em]">Attention</th>
+                      <th scope="col" className="px-2 py-2">
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((asset) => {
                       const assessment = assessAsset(asset);
                       return (
-                        <tr key={asset.id} className="border-t border-line align-top">
-                          <td className="p-2">
-                            <strong>{asset.system}</strong>
+                        <tr key={asset.id} className="border-b border-line align-top last:border-0 hover:bg-surface-sunken/40">
+                          <td className="px-2 py-3">
+                            <strong className="font-semibold text-ink">{asset.system}</strong>
                             <div className="text-ink-faint">{asset.owner || 'Owner not assigned'}</div>
                           </td>
-                          <td className="p-2">
+                          <td className="px-2 py-3">
                             {asset.algorithm}
                             <div className="text-ink-faint">
-                              {asset.protocol} · {asset.assetType}
+                              {asset.protocol || 'Protocol not recorded'} · {asset.assetType}
                             </div>
                           </td>
-                          <td className="p-2">
+                          <td className="px-2 py-3">
                             {asset.dataSensitivity}
-                            {asset.longLivedData ? <div className="text-amber-200">Long-lived data flagged</div> : null}
+                            {asset.longLivedData ? <div className="text-caution">Long-lived data flagged</div> : null}
                           </td>
-                          <td className="p-2">{asset.migrationStatus}</td>
-                          <td className="p-2">
+                          <td className="px-2 py-3">{asset.migrationStatus}</td>
+                          <td className="px-2 py-3">
                             {asset.targetStandard}
-                            <div className={isOverdue(asset) ? 'text-rose-300' : 'text-ink-faint'}>
+                            <div className={isOverdue(asset) ? 'text-critical' : 'text-ink-faint'}>
                               {asset.targetDate || 'No target date'}
                               {isOverdue(asset) ? ' · overdue' : ''}
                             </div>
                           </td>
-                          <td className="p-2">
-                            <span className={cx('chip', BAND_TONE[assessment.band])}>{assessment.score}</span>
+                          <td className="px-2 py-3">
+                            <span
+                              className={cx('chip', BAND_TONE[assessment.band])}
+                              title={`Heuristic attention score ${assessment.score} of 100 (${assessment.band})`}
+                            >
+                              {assessment.score}
+                            </span>
                           </td>
-                          <td className="p-2">
+                          <td className="px-2 py-3">
                             <div className="flex justify-end gap-1">
                               <button
+                                type="button"
                                 className="btn btn-ghost px-2"
                                 title={`Edit ${asset.system}`}
                                 aria-label={`Edit ${asset.system}`}
                                 onClick={() => setEditing(asset)}
                               >
-                                <Pencil className="h-4 w-4" />
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
                               </button>
                               <button
+                                type="button"
                                 className="btn btn-ghost px-2"
-                                title={`Delete ${asset.system}`}
+                                title={remove.isPending ? 'Deleting…' : `Delete ${asset.system}`}
                                 aria-label={`Delete ${asset.system}`}
-                                onClick={() => {
-                                  if (window.confirm(`Delete the inventory record for “${asset.system}”?`)) {
-                                    remove.mutate(asset.id);
-                                  }
+                                disabled={remove.isPending}
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: 'Delete this inventory record?',
+                                    description: `“${asset.system}” will be removed from this scope. This cannot be undone.`,
+                                    confirmLabel: 'Delete record',
+                                    tone: 'danger'
+                                  });
+                                  if (ok) remove.mutate(asset.id);
                                 }}
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
                               </button>
                             </div>
                           </td>
@@ -710,11 +779,22 @@ export function CryptoInventoryPage() {
                 </table>
               </div>
             ) : (
-              <p className="py-6 text-center text-sm text-ink-muted">
-                {activeFilters
-                  ? 'No inventory items match these filters. Reset the view to see the whole scope.'
-                  : 'No cryptographic uses recorded in this scope.'}
-              </p>
+              <EmptyState
+                title={activeFilters ? 'No items match these filters' : 'No cryptographic uses recorded'}
+                description={
+                  activeFilters
+                    ? 'Reset the view to see the whole scope.'
+                    : 'Use the form above to record a system, algorithm, owner, and migration target.'
+                }
+                action={
+                  activeFilters ? (
+                    <button type="button" className="btn text-xs" onClick={() => setFilters({ sort: 'system' })}>
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reset filters
+                    </button>
+                  ) : undefined
+                }
+              />
             )}
             {remove.isError ? <ErrorNote message={(remove.error as Error).message} /> : null}
           </Panel>
@@ -729,7 +809,7 @@ export function CryptoInventoryPage() {
           {standards.map((standard) => (
             <a
               key={standard.id}
-              className="rounded-lg border border-line p-3 hover:bg-white/5"
+              className="rounded-lg border border-line p-3 hover:bg-surface-raised"
               href={standard.href}
               target="_blank"
               rel="noreferrer"
@@ -766,24 +846,30 @@ export function CryptoInventoryPage() {
         ) : null}
         {nistUpdates.data ? (
           <>
-            <div className="space-y-2">
-              {nistUpdates.data.updates.slice(0, 6).map((item) => (
-                <a
-                  key={item.url}
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block rounded-xl border border-line bg-surface-sunken/35 p-3 transition hover:border-fuchsia-200/30 hover:bg-white/[.03]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-xs text-ink">{item.title}</strong>
-                    <span className="font-mono text-[10px] text-fuchsia-100">{item.date ?? 'NIST update'}</span>
-                  </div>
-                  {item.summary ? <p className="mt-1 text-xs leading-relaxed text-ink-muted">{item.summary}</p> : null}
-                </a>
-              ))}
-            </div>
-            <p className="mt-3 text-[10px] text-ink-faint">
+            {nistUpdates.data.updates.length ? (
+              <div className="space-y-2">
+                {nistUpdates.data.updates.slice(0, 6).map((item) => (
+                  <a
+                    key={item.url}
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block rounded-xl border border-line bg-surface-sunken/35 p-3 transition-colors hover:border-brand-400/40 hover:bg-surface-raised"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-xs text-ink">{item.title}</strong>
+                      <span className="font-mono text-3xs text-ink-faint">{item.date ?? 'NIST update'}</span>
+                    </div>
+                    {item.summary ? <p className="mt-1 text-xs leading-relaxed text-ink-muted">{item.summary}</p> : null}
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-ink-faint">
+                No recent NIST updates were returned. Open the NIST page for the current list.
+              </p>
+            )}
+            <p className="mt-3 text-3xs text-ink-faint">
               Retrieved {new Date(nistUpdates.data.fetchedAt).toLocaleString()} · {nistUpdates.data.note}
             </p>
           </>

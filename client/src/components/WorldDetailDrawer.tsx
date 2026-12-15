@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Download, FlaskConical, GitBranch, Share2, X } from 'lucide-react';
@@ -7,6 +7,7 @@ import { METRICS, PRODUCT } from '@quantumnexus/shared';
 
 import { apiGet, apiPost } from '../lib/api';
 import { copyText, cx, downloadJson, formatMetric, riskBand, statusTone } from '../lib/format';
+import { useFocusTrap } from '../lib/useFocusTrap';
 import type { EntityDetail, ShareLinkResponse } from '../lib/types';
 import { useAppStore } from '../store/appStore';
 import { useToast } from './Toast';
@@ -20,6 +21,7 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
   const setSimulationPrefill = useAppStore((state) => state.setSimulationPrefill);
   const setFilters = useAppStore((state) => state.setFilters);
   const [copied, setCopied] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
 
   const detail = useQuery({
     queryKey: ['world', entityId],
@@ -41,19 +43,7 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
     onError: (error: Error) => addToast({ type: 'error', title: 'Could not create link', message: error.message })
   });
 
-  useEffect(() => {
-    if (!entityId) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [entityId, onClose]);
+  useFocusTrap(drawerRef, Boolean(entityId), onClose);
 
   if (!entityId) return null;
 
@@ -64,12 +54,16 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label={`${PRODUCT.entitySingularTitle} detail`}>
-      <button type="button" className="absolute inset-0 cursor-default bg-slate-950/70 backdrop-blur-sm" aria-label="Close detail" onClick={onClose} />
+      <div className="absolute inset-0 cursor-default bg-surface-space/80" aria-hidden="true" onClick={onClose} />
 
-      <aside className="relative flex h-full w-full max-w-xl animate-slide-in flex-col border-l border-line bg-surface-sunken shadow-[var(--shadow-pop)]">
+      <aside
+        ref={drawerRef}
+        tabIndex={-1}
+        className="relative flex h-full w-full max-w-xl animate-slide-in flex-col border-l border-line bg-surface-sunken shadow-[var(--shadow-pop)]"
+      >
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-300">{PRODUCT.entitySingularTitle} dossier</p>
+            <p className="text-3xs font-semibold uppercase tracking-[0.18em] text-brand-300">{PRODUCT.entitySingularTitle} dossier</p>
             <p className="text-xs text-ink-faint">Deterministic record · {entityId}</p>
           </div>
           <div className="flex items-center gap-1">
@@ -79,8 +73,9 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
               onClick={() => entity && share.mutate(entity.id)}
               className="btn btn-ghost px-2"
               aria-label="Create share link"
+              title={!entity ? 'Dossier is still loading' : share.isPending ? 'Creating link…' : 'Create share link'}
             >
-              <Share2 className="h-4 w-4" />
+              <Share2 className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -92,11 +87,12 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
               disabled={!detail.data}
               className="btn btn-ghost px-2"
               aria-label="Export dossier JSON"
+              title={detail.data ? 'Export dossier JSON' : 'Dossier is still loading'}
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
             </button>
-            <button type="button" onClick={onClose} className="btn btn-ghost px-2" aria-label="Close detail">
-              <X className="h-4 w-4" />
+            <button type="button" onClick={onClose} className="btn btn-ghost px-2" aria-label="Close detail" title="Close detail">
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -108,7 +104,7 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
           {entity && detail.data ? (
             <div className="space-y-5">
               <div className="flex items-start gap-4">
-                <div className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-line bg-slate-950">
+                <div className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-line bg-surface-space">
                   <WorldGlobe seed={entity.id} status={entity.status} className="h-full w-full" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -122,7 +118,7 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
                     <RiskMeter score={detail.data.riskScore} size={54} />
                     <div>
                       <p className={cx('text-sm font-semibold', band?.tone)}>{band?.label} risk</p>
-                      <p className="text-[11px] text-ink-faint">Derived from status + stable seed spread</p>
+                      <p className="text-2xs text-ink-faint">Derived from status + stable seed spread</p>
                     </div>
                   </div>
                 </div>
@@ -141,7 +137,7 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
               <div className="rounded-xl border border-line bg-surface p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Seed fingerprint</p>
+                    <p className="text-3xs font-semibold uppercase tracking-[0.16em] text-ink-faint">Seed fingerprint</p>
                     <p className="mt-1 font-mono text-sm text-brand-200">{entity.id}</p>
                   </div>
                   <button
@@ -155,10 +151,10 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
                     className="btn px-2"
                     aria-label={`Copy ${PRODUCT.entitySingular} seed`}
                   >
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied ? <Check className="h-3.5 w-3.5 text-positive" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-ink-muted sm:grid-cols-4">
+                <div className="mt-3 grid grid-cols-2 gap-2 text-2xs text-ink-muted sm:grid-cols-4">
                   <span className="font-mono">FNV-1a</span>
                   <span className="font-mono">Mulberry32</span>
                   <span className="font-mono">12 epochs</span>
@@ -179,7 +175,7 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-semibold text-ink">{tracked?.label ?? 'Tracked metric'} history</h3>
-                    <p className="text-[11px] text-ink-muted">12 deterministic epochs, latest at the right.</p>
+                    <p className="text-2xs text-ink-muted">12 deterministic epochs, latest at the right.</p>
                   </div>
                   <span className="font-mono text-xs text-brand-200">
                     {tracked ? formatMetric(trackedValue, tracked.format) : null}
@@ -193,7 +189,7 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
                     label={`${tracked?.label ?? 'Tracked metric'} history`}
                   />
                 </div>
-                <div className="mt-1 flex justify-between font-mono text-[9px] text-ink-faint">
+                <div className="mt-1 flex justify-between font-mono text-3xs text-ink-faint">
                   <span>{detail.data.history[0]?.period}</span>
                   <span>{detail.data.history[detail.data.history.length - 1]?.period}</span>
                 </div>
@@ -228,29 +224,35 @@ export function WorldDetailDrawer({ entityId, onClose }: { entityId: string | nu
 
               <div>
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink-faint">Related {PRODUCT.entityLabel}</h3>
-                <ul className="space-y-1.5">
-                  {detail.data.related.map((related) => (
-                    <li key={related.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          navigate(`/catalog?entity=${encodeURIComponent(related.id)}`);
-                        }}
-                        className="flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-left transition-colors hover:border-brand-400/40"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-xs font-semibold text-ink">{related.name}</span>
-                          <span className="block text-[10px] text-ink-faint">
-                            {related.category} · {related.region} ·{' '}
-                            {tracked ? formatMetric(related.metrics[tracked.key] ?? 0, tracked.format) : null}
+                {detail.data.related.length ? (
+                  <ul className="space-y-1.5">
+                    {detail.data.related.map((related) => (
+                      <li key={related.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            navigate(`/catalog?entity=${encodeURIComponent(related.id)}`);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-left transition-colors hover:border-brand-400/40"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-xs font-semibold text-ink">{related.name}</span>
+                            <span className="block text-3xs text-ink-faint">
+                              {related.category} · {related.region} ·{' '}
+                              {tracked ? formatMetric(related.metrics[tracked.key] ?? 0, tracked.format) : null}
+                            </span>
                           </span>
-                        </span>
-                        <span className="chip shrink-0">{related.status}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                          <span className="chip shrink-0">{related.status}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-faint">
+                    No related {PRODUCT.entityLabel} in this category.
+                  </p>
+                )}
               </div>
             </div>
           ) : null}

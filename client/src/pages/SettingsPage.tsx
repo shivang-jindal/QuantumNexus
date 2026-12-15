@@ -18,6 +18,7 @@ import {
 
 import { PRODUCT } from '@quantumnexus/shared';
 
+import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { ErrorNote, Panel, SectionHeading, Spinner } from '../components/ui';
 import { apiGet, buildQuery } from '../lib/api';
@@ -36,6 +37,7 @@ const SHORTCUTS = [
 export function SettingsPage() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const confirm = useConfirm();
   const density = useAppStore((state) => state.density);
   const setDensity = useAppStore((state) => state.setDensity);
   const reduceMotion = useAppStore((state) => state.reduceMotion);
@@ -46,6 +48,10 @@ export function SettingsPage() {
   const simulationPrefill = useAppStore((state) => state.simulationPrefill);
   const [token, setToken] = useState('');
   const [decoding, setDecoding] = useState(false);
+  const tokenError =
+    token.trim() && !/^[A-Za-z0-9_-]+={0,2}$/.test(token.trim())
+      ? 'Tokens use base64url characters only: letters, digits, “-” and “_”.'
+      : '';
 
   const version = useQuery({
     queryKey: ['version', 'settings'],
@@ -62,7 +68,7 @@ export function SettingsPage() {
 
   async function decodeToken() {
     const clean = token.trim();
-    if (!clean) return;
+    if (!clean || tokenError) return;
     setDecoding(true);
     try {
       const { payload } = await apiGet<{ payload: ShareLinkPayload }>(`/share-links/${encodeURIComponent(clean)}`);
@@ -111,7 +117,7 @@ export function SettingsPage() {
                       <span className="text-xs font-semibold capitalize text-ink">{mode}</span>
                       {density === mode ? <Check className="h-3.5 w-3.5 text-brand-300" /> : null}
                     </span>
-                    <span className="mt-1 block text-[10px] text-ink-muted">
+                    <span className="mt-1 block text-3xs text-ink-muted">
                       {mode === 'comfortable' ? 'Full summaries and three metric bars.' : `Dense grid for scanning more ${PRODUCT.entityLabel}.`}
                     </span>
                   </button>
@@ -124,7 +130,7 @@ export function SettingsPage() {
                 <Zap className="mt-0.5 h-4 w-4 shrink-0 text-brand-300" />
                 <div>
                   <p className="text-xs font-semibold text-ink">Reduce motion</p>
-                  <p className="mt-0.5 text-[11px] text-ink-muted">Disable visual pulses, fades, and slide transitions.</p>
+                  <p className="mt-0.5 text-2xs text-ink-muted">Disable visual pulses, fades, and slide transitions.</p>
                 </div>
               </div>
               <button
@@ -134,12 +140,12 @@ export function SettingsPage() {
                 onClick={() => setReduceMotion(!reduceMotion)}
                 className={cx(
                   'relative h-6 w-11 shrink-0 rounded-full border transition-colors',
-                  reduceMotion ? 'border-brand-400/50 bg-brand-500/40' : 'border-line bg-white/10'
+                  reduceMotion ? 'border-brand-400/50 bg-brand-500/40' : 'border-line bg-track'
                 )}
                 aria-label="Reduce motion"
               >
                 <span
-                  className="absolute top-1 h-4 w-4 rounded-full bg-white transition-transform"
+                  className="absolute top-1 h-4 w-4 rounded-full bg-ink transition-transform"
                   style={{ transform: reduceMotion ? 'translateX(22px)' : 'translateX(2px)' }}
                 />
               </button>
@@ -150,12 +156,12 @@ export function SettingsPage() {
                 <Settings2 className="mt-0.5 h-4 w-4 text-brand-300" />
                 <div>
                   <p className="text-xs font-semibold text-ink">Simulation prefill</p>
-                  <p className="mt-0.5 text-[11px] text-ink-muted">
+                  <p className="mt-0.5 text-2xs text-ink-muted">
                     {simulationPrefill ? `Queued: ${simulationPrefill.action ?? 'any action'}` : 'No queued scenario'}
                   </p>
                 </div>
               </div>
-              <span className={cx('chip', simulationPrefill ? 'border-amber-400/30 text-amber-200' : '')}>
+              <span className={cx('chip', simulationPrefill ? 'border-caution/30 text-caution' : '')}>
                 {simulationPrefill ? 'pending' : 'empty'}
               </span>
             </div>
@@ -176,7 +182,7 @@ export function SettingsPage() {
           {version.data ? (
             <div className="space-y-2">
               {[
-                { label: 'Status', value: 'reachable', tone: 'text-emerald-300' },
+                { label: 'Status', value: 'reachable', tone: 'text-positive' },
                 { label: 'Service', value: version.data.name, tone: 'text-ink' },
                 { label: 'Version', value: version.data.version, tone: 'text-ink' },
                 { label: 'API version', value: version.data.apiVersion, tone: 'text-ink' },
@@ -187,8 +193,8 @@ export function SettingsPage() {
                   <span className={cx('font-mono font-semibold', row.tone)}>{row.value}</span>
                 </div>
               ))}
-              <div className="flex items-start gap-2 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-2.5 text-[11px] text-emerald-100/80">
-                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
+              <div className="flex items-start gap-2 rounded-lg border border-positive/20 bg-positive/5 p-2.5 text-2xs text-ink-muted">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-positive" />
                 Rate-limited, Helmet-hardened, Zod-validated, and CORS-scoped. Unknown routes return typed 404s.
               </div>
             </div>
@@ -202,7 +208,16 @@ export function SettingsPage() {
             favoriteIds.length > 0 ? (
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: 'Clear all favourites?',
+                    description: `${favoriteIds.length} pinned ${
+                      favoriteIds.length === 1 ? PRODUCT.entitySingular : PRODUCT.entityLabel
+                    } will be removed from this browser.`,
+                    confirmLabel: 'Clear favourites',
+                    tone: 'danger'
+                  });
+                  if (!ok) return;
                   favoriteIds.forEach((id) => toggleFavorite(id));
                   addToast({ type: 'info', title: 'Favourites cleared' });
                 }}
@@ -215,13 +230,15 @@ export function SettingsPage() {
         >
           {favoriteIds.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
-              <Heart className="mb-2 h-5 w-5 text-ink-faint" />
+              <Heart className="mb-2 h-5 w-5 text-ink-faint" aria-hidden="true" />
               <p className="text-xs font-semibold text-ink">No favourites yet</p>
-              <p className="mt-1 text-[11px] text-ink-muted">Heart {PRODUCT.entityArticle} {PRODUCT.entitySingular} in the catalogue to pin it here.</p>
+              <p className="mt-1 text-2xs text-ink-muted">Heart {PRODUCT.entityArticle} {PRODUCT.entitySingular} in the catalogue to pin it here.</p>
             </div>
           ) : worlds.isPending ? (
             <Spinner label="Resolving favourites…" />
-          ) : (
+          ) : worlds.isError ? (
+            <ErrorNote message={(worlds.error as Error).message} onRetry={() => void worlds.refetch()} />
+          ) : favouriteWorlds.length ? (
             <ul className="space-y-1.5">
               {favouriteWorlds.map((entity) => (
                 <li key={entity.id} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-sunken/50 px-2.5 py-2">
@@ -231,21 +248,26 @@ export function SettingsPage() {
                     className="min-w-0 text-left"
                   >
                     <span className="block truncate text-xs font-semibold text-ink">{entity.name}</span>
-                    <span className="block text-[10px] text-ink-faint">
+                    <span className="block text-3xs text-ink-faint">
                       {entity.category} · {entity.region}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => toggleFavorite(entity.id)}
-                    className="rounded-md p-1.5 text-ink-faint transition-colors hover:bg-white/5 hover:text-rose-300"
+                    className="rounded-md p-1.5 text-ink-faint transition-colors hover:bg-surface-raised hover:text-critical"
                     aria-label={`Remove ${entity.name} from favourites`}
+                    title="Remove from favourites"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className="rounded-lg border border-dashed border-line px-3 py-5 text-center text-xs text-ink-faint">
+              Pinned items no longer exist in this catalogue. Clear them to start again.
+            </p>
           )}
         </Panel>
 
@@ -254,20 +276,47 @@ export function SettingsPage() {
             <label className="label" htmlFor="share-token">
               Share token
             </label>
-            <div className="flex gap-2">
+            <form
+              className="flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void decodeToken();
+              }}
+            >
               <input
                 id="share-token"
                 value={token}
                 onChange={(event) => setToken(event.target.value)}
                 placeholder="eyJlbnRpdHlJZCI6…"
                 className="input font-mono"
+                aria-invalid={Boolean(tokenError)}
+                aria-describedby={tokenError ? 'share-token-error' : undefined}
+                spellCheck={false}
               />
-              <button type="button" onClick={decodeToken} disabled={!token.trim() || decoding} className="btn btn-primary shrink-0">
-                <Link2 className="h-3.5 w-3.5" />
+              <button
+                type="submit"
+                disabled={!token.trim() || Boolean(tokenError) || decoding}
+                className="btn btn-primary shrink-0"
+                title={
+                  !token.trim()
+                    ? 'Paste a share token first'
+                    : tokenError
+                      ? 'Fix the token format first'
+                      : decoding
+                        ? 'Opening the link…'
+                        : 'Open the encoded view'
+                }
+              >
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {decoding ? 'Opening…' : 'Open'}
               </button>
-            </div>
-            <p className="text-[11px] text-ink-muted">
+            </form>
+            {tokenError ? (
+              <p id="share-token-error" className="text-2xs font-medium text-critical">
+                {tokenError}
+              </p>
+            ) : null}
+            <p className="text-2xs text-ink-muted">
               Tokens are base64url-encoded, schema-validated, and contain only view state — never credentials.
             </p>
           </div>
@@ -294,19 +343,25 @@ export function SettingsPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('Clear density, motion, favourites, and simulation prefill from this browser?')) {
-                  resetWorkspace();
-                  addToast({ type: 'info', title: 'Workspace reset', message: 'Local preferences were cleared.' });
-                }
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Reset this workspace?',
+                  description:
+                    'Density, motion preference, favourites, and any queued simulation prefill will be cleared from this browser.',
+                  confirmLabel: 'Reset workspace',
+                  tone: 'danger'
+                });
+                if (!ok) return;
+                resetWorkspace();
+                addToast({ type: 'info', title: 'Workspace reset', message: 'Local preferences were cleared.' });
               }}
-              className="btn border-rose-400/30 text-xs text-rose-200 hover:bg-rose-400/10"
+              className="btn btn-danger text-xs"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               Reset workspace
             </button>
           </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-ink-muted">
+          <p className="mt-3 text-2xs leading-relaxed text-ink-muted">
             No account, no server-side profile, no tracking. Favourites and display preferences are stored in
             localStorage under <span className="font-mono text-ink">{PRODUCT.repo.toLowerCase()}-workspace</span>.
           </p>
@@ -316,12 +371,12 @@ export function SettingsPage() {
           <ul className="space-y-1.5">
             {SHORTCUTS.map((shortcut) => (
               <li key={shortcut.keys} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-sunken/50 px-2.5 py-2">
-                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">{shortcut.keys}</kbd>
-                <span className="text-[11px] text-ink-muted">{shortcut.action}</span>
+                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-3xs text-ink-muted">{shortcut.keys}</kbd>
+                <span className="text-2xs text-ink-muted">{shortcut.action}</span>
               </li>
             ))}
           </ul>
-          <div className="mt-3 flex items-center gap-1.5 text-[10px] text-ink-faint">
+          <div className="mt-3 flex items-center gap-1.5 text-3xs text-ink-faint">
             <Keyboard className="h-3 w-3" />
             Shortcuts respect focus: typing in an input never triggers the global palette.
           </div>
@@ -333,12 +388,12 @@ export function SettingsPage() {
           <div className="rounded-xl border border-line bg-surface-sunken/50 p-3">
             <Sparkles className="h-4 w-4 text-brand-300" />
             <p className="mt-2 text-xs font-semibold text-ink">{PRODUCT.name}</p>
-            <p className="mt-0.5 text-[11px] text-ink-muted">{PRODUCT.tagline}</p>
+            <p className="mt-0.5 text-2xs text-ink-muted">{PRODUCT.tagline}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-sunken/50 p-3">
             <BookOpen className="h-4 w-4 text-brand-300" />
             <p className="mt-2 text-xs font-semibold text-ink">Documentation</p>
-            <p className="mt-0.5 text-[11px] text-ink-muted">README, CONTRIBUTING, SECURITY, and the full API reference live in the repository.</p>
+            <p className="mt-0.5 text-2xs text-ink-muted">README, CONTRIBUTING, SECURITY, and the full API reference live in the repository.</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-sunken/50 p-3">
             <Github className="h-4 w-4 text-brand-300" />
@@ -347,7 +402,7 @@ export function SettingsPage() {
               href={`https://github.com/shivang-jindal/${PRODUCT.repo}`}
               target="_blank"
               rel="noreferrer"
-              className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-brand-200 hover:underline"
+              className="mt-0.5 inline-flex items-center gap-1 text-2xs text-brand-200 hover:underline"
             >
               shivang-jindal/{PRODUCT.repo}
             </a>

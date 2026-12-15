@@ -4,7 +4,7 @@ export function Gauge({
   value,
   label,
   size = 120,
-  tone = '#34d399'
+  tone = 'var(--color-positive)'
 }: {
   value: number;
   label: string;
@@ -25,7 +25,7 @@ export function Gauge({
             <stop offset="100%" stopColor={tone} />
           </linearGradient>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgb(255 255 255 / 0.07)" strokeWidth="8" />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--color-track)" strokeWidth="8" />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -39,7 +39,7 @@ export function Gauge({
       </svg>
       <span className="absolute text-center">
         <span className="block font-mono text-2xl font-semibold leading-none text-ink">{Math.round(value)}</span>
-        <span className="mt-1 block text-[9px] uppercase tracking-[0.16em] text-ink-faint">{label}</span>
+        <span className="mt-1 block text-3xs uppercase tracking-[0.16em] text-ink-faint">{label}</span>
       </span>
     </div>
   );

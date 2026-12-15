@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Save, X } from 'lucide-react';
 
@@ -12,7 +12,8 @@ import {
 } from '@quantumnexus/shared';
 
 import { apiPatch } from '../lib/api';
-import { ErrorNote } from './ui';
+import { useFocusTrap } from '../lib/useFocusTrap';
+import { ErrorNote, FieldError } from './ui';
 import { useToast } from './Toast';
 
 function toInput(asset: CryptoAsset): CryptoAssetInput {
@@ -45,8 +46,12 @@ export function AssetEditDialog({
   onClose: () => void;
 }) {
   const [form, setForm] = useState<CryptoAssetInput>(() => toInput(asset));
+  const [submitted, setSubmitted] = useState(false);
   const { addToast } = useToast();
   const client = useQueryClient();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, true, onClose);
 
   const save = useMutation({
     mutationFn: () =>
@@ -65,37 +70,39 @@ export function AssetEditDialog({
   const update = <K extends keyof CryptoAssetInput>(key: K, value: CryptoAssetInput[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  const systemError = form.system.trim() ? '' : 'Enter the system or service name.';
+  const algorithmError = form.algorithm.trim() ? '' : 'Enter the current algorithm.';
+
   return (
-    <div
-      className="fixed inset-0 z-[65] flex items-center justify-center px-4 py-8"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Edit ${asset.system}`}
-    >
-      <button
-        type="button"
-        className="absolute inset-0 bg-slate-950/75 backdrop-blur-sm"
-        aria-label="Close editor"
+    <div className="fixed inset-0 z-[65] flex items-center justify-center px-4 py-8" role="dialog" aria-modal="true" aria-labelledby="asset-edit-title">
+      <div
+        className="absolute inset-0 bg-surface-space/80"
+        aria-hidden="true"
         onClick={onClose}
       />
-      <div className="card relative max-h-[86vh] w-full max-w-2xl overflow-y-auto p-5">
+      <div ref={dialogRef} className="card relative max-h-[86vh] w-full max-w-2xl overflow-y-auto p-5" tabIndex={-1}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-fuchsia-200">Inventory record</p>
-            <h2 className="mt-1 text-lg font-semibold text-ink">Edit {asset.system}</h2>
+            <p className="text-3xs font-semibold uppercase tracking-[0.18em] text-brand-300">Inventory record</p>
+            <h2 id="asset-edit-title" className="mt-1 text-lg font-semibold text-ink">
+              Edit {asset.system}
+            </h2>
             <p className="text-xs text-ink-muted">
               Update metadata only. Never enter keys, secrets, credentials, or certificate private material.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="btn btn-ghost px-2" aria-label="Close editor">
-            <X className="h-4 w-4" />
+          <button type="button" onClick={onClose} className="btn btn-ghost px-2" aria-label="Close editor" title="Close editor">
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         <form
           className="mt-4 grid gap-3 sm:grid-cols-2"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            setSubmitted(true);
+            if (!form.system.trim() || !form.algorithm.trim()) return;
             save.mutate();
           }}
         >
@@ -103,11 +110,13 @@ export function AssetEditDialog({
             System or service
             <input
               className="input mt-1"
-              required
               maxLength={160}
               value={form.system}
               onChange={(event) => update('system', event.target.value)}
+              aria-invalid={submitted && Boolean(systemError)}
+              aria-describedby={submitted && systemError ? 'asset-system-error' : undefined}
             />
+            {submitted && systemError ? <FieldError id="asset-system-error">{systemError}</FieldError> : null}
           </label>
           <label className="label">
             Owner
@@ -122,11 +131,13 @@ export function AssetEditDialog({
             Current algorithm
             <input
               className="input mt-1"
-              required
               maxLength={120}
               value={form.algorithm}
               onChange={(event) => update('algorithm', event.target.value)}
+              aria-invalid={submitted && Boolean(algorithmError)}
+              aria-describedby={submitted && algorithmError ? 'asset-algorithm-error' : undefined}
             />
+            {submitted && algorithmError ? <FieldError id="asset-algorithm-error">{algorithmError}</FieldError> : null}
           </label>
           <label className="label">
             Protocol / service
@@ -209,7 +220,7 @@ export function AssetEditDialog({
           <label className="label sm:col-span-2">
             Notes
             <textarea
-              className="input mt-1 min-h-20"
+              className="textarea mt-1 min-h-20"
               maxLength={2000}
               value={form.notes}
               onChange={(event) => update('notes', event.target.value)}
@@ -226,11 +237,8 @@ export function AssetEditDialog({
             <button type="button" onClick={onClose} className="btn text-xs">
               Cancel
             </button>
-            <button
-              className="btn btn-primary text-xs"
-              disabled={save.isPending || !form.system.trim() || !form.algorithm.trim()}
-            >
-              <Save className="h-4 w-4" />
+            <button className="btn btn-primary text-xs" disabled={save.isPending} title={save.isPending ? 'Saving changes…' : undefined}>
+              <Save className="h-4 w-4" aria-hidden="true" />
               {save.isPending ? 'Saving…' : 'Save changes'}
             </button>
           </div>
