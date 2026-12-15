@@ -39,6 +39,24 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   return parse<T>(response);
 }
 
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return parse<T>(response);
+}
+
+export async function apiDelete(path: string): Promise<void> {
+  const response = await fetch(`${BASE}${path}`, { method: 'DELETE' });
+  if (!response.ok) {
+    const text = await response.text();
+    const payload = text ? JSON.parse(text) : null;
+    throw new ApiError(payload?.error?.message ?? `Request failed with ${response.status}`, response.status);
+  }
+}
+
 export function buildQuery(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {

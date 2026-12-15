@@ -69,8 +69,7 @@ export async function copyText(value: string): Promise<boolean> {
   }
 }
 
-export function downloadJson(filename: string, payload: unknown): void {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -79,6 +78,14 @@ export function downloadJson(filename: string, payload: unknown): void {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+export function downloadJson(filename: string, payload: unknown): void {
+  downloadBlob(filename, new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+}
+
+export function downloadText(filename: string, text: string, type = 'text/csv'): void {
+  downloadBlob(filename, new Blob([text], { type }));
 }
 
 export function timeAgo(iso: string): string {

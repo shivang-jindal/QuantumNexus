@@ -1,6 +1,16 @@
 ﻿import { z } from 'zod';
 
-import { ACTION_IDS, CATEGORIES, REGIONS, STATUSES } from './constants.js';
+import {
+  ACTION_IDS,
+  ASSET_TYPES,
+  CATEGORIES,
+  DATA_SENSITIVITIES,
+  INVENTORY_SORTS,
+  MIGRATION_STATUSES,
+  REGIONS,
+  STATUSES,
+  TARGET_STANDARDS
+} from './constants.js';
 
 export const entitySchema = z.object({
   id: z.string().min(1),
@@ -116,7 +126,84 @@ export const analyticsSummarySchema = z.object({
   )
 });
 
+function isRealIsoDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+const isoDateOrEmpty = z
+  .string()
+  .trim()
+  .max(10)
+  .refine((value) => value === '' || isRealIsoDay(value), {
+    message: 'Use a real ISO date (YYYY-MM-DD) or leave the target date empty'
+  })
+  .default('');
+
+/** Metadata only: never accepts keys, secrets, or certificate material. */
+export const cryptoAssetInputSchema = z.object({
+  system: z.string().trim().min(1).max(160),
+  owner: z.string().trim().max(120).default(''),
+  algorithm: z.string().trim().min(1).max(120),
+  protocol: z.string().trim().max(120).default(''),
+  assetType: z.enum(ASSET_TYPES),
+  dataSensitivity: z.enum(DATA_SENSITIVITIES),
+  longLivedData: z.boolean().default(false),
+  migrationStatus: z.enum(MIGRATION_STATUSES),
+  targetStandard: z.enum(TARGET_STANDARDS),
+  targetDate: isoDateOrEmpty,
+  notes: z.string().trim().max(2000).default('')
+});
+
+export const cryptoAssetSchema = cryptoAssetInputSchema.extend({
+  id: z.string().uuid(),
+  createdAt: z.string(),
+  updatedAt: z.string()
+});
+
+export const inventoryQuerySchema = z.object({
+  q: z.string().trim().max(160).optional(),
+  assetType: z.enum(ASSET_TYPES).optional(),
+  dataSensitivity: z.enum(DATA_SENSITIVITIES).optional(),
+  migrationStatus: z.enum(MIGRATION_STATUSES).optional(),
+  targetStandard: z.enum(TARGET_STANDARDS).optional(),
+  sort: z.enum(INVENTORY_SORTS).default('system')
+});
+
+export const inventoryReportSchema = z.object({
+  total: z.number().int().nonnegative(),
+  asOf: z.string(),
+  readinessPercent: z.number().min(0).max(100),
+  averageAttentionScore: z.number().min(0).max(100),
+  byMigrationStatus: z.record(z.number().int().nonnegative()),
+  byTargetStandard: z.record(z.number().int().nonnegative()),
+  byDataSensitivity: z.record(z.number().int().nonnegative()),
+  longLivedCount: z.number().int().nonnegative(),
+  migratedCount: z.number().int().nonnegative(),
+  inProgressCount: z.number().int().nonnegative(),
+  notStartedCount: z.number().int().nonnegative(),
+  overdueCount: z.number().int().nonnegative(),
+  dueSoonCount: z.number().int().nonnegative(),
+  attention: z.array(
+    z.object({
+      id: z.string(),
+      system: z.string(),
+      algorithm: z.string(),
+      migrationStatus: z.string(),
+      targetStandard: z.string(),
+      score: z.number().min(0).max(100),
+      band: z.enum(['low', 'medium', 'high', 'critical']),
+      factors: z.array(z.string())
+    })
+  )
+});
+
 export type CatalogQuery = z.infer<typeof catalogQuerySchema>;
+export type CryptoAsset = z.infer<typeof cryptoAssetSchema>;
+export type CryptoAssetInput = z.infer<typeof cryptoAssetInputSchema>;
+export type InventoryQuery = z.infer<typeof inventoryQuerySchema>;
+export type InventoryReport = z.infer<typeof inventoryReportSchema>;
 export type EntityDetail = z.infer<typeof entityDetailSchema>;
 export type SimulationRequest = z.infer<typeof simulationRequestSchema>;
 export type SimulationResult = z.infer<typeof simulationResultSchema>;

@@ -48,6 +48,12 @@ export class WorkspaceStore {
     return task;
   }
   async list(): Promise<StudyProject[]> { await this.queue; return (await this.read()).projects; }
+  async get(id: string): Promise<StudyProject> {
+    await this.queue;
+    const project = (await this.read()).projects.find((item) => item.id === id);
+    if (!project) throw Object.assign(new Error('Project not found'), { statusCode: 404, code: 'PROJECT_NOT_FOUND' });
+    return project;
+  }
   async create(input: { name: string; seed: string; notes: string }): Promise<StudyProject> {
     return this.update((state) => {
       if (state.projects.length >= 200) throw Object.assign(new Error('This server has reached its 200-project limit.'), { statusCode: 409, code: 'PROJECT_LIMIT_REACHED' });

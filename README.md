@@ -33,7 +33,7 @@ QuantumNexus supports exploratory quantum-network and protocol planning. Create 
 
 ## Current implementation and limits
 
-The Cryptographic Inventory records systems, owners, algorithms, protocols, sensitivity, long-lived-data flags, migration status, target standards, and dates in a local workspace. It stores metadata only: never enter keys, secrets, credentials, or private certificate material. The standards references cover NIST FIPS 203 ML-KEM, FIPS 204 ML-DSA, and FIPS 205 SLH-DSA. Inventory completion does not prove compliance, cryptographic safety, or migration readiness. The quantum network catalogue and scenario simulator remain illustrative and are not hardware measurements or security proofs.
+The Cryptographic Inventory records systems, owners, algorithms, protocols, sensitivity, long-lived-data flags, migration status, target standards, and dates in a local workspace. It stores metadata only: never enter keys, secrets, credentials, or private certificate material. Inventory records can be edited, searched, filtered, sorted, and exported as JSON or spreadsheet-safe CSV; a server-computed readiness report summarises migration status, long-lived data, overdue targets, and a heuristic attention queue. The standards references cover NIST FIPS 203 ML-KEM, FIPS 204 ML-DSA, and FIPS 205 SLH-DSA. Inventory completion and the readiness percentage do not prove compliance, cryptographic safety, or migration readiness. The quantum network catalogue and scenario simulator remain illustrative and are not hardware measurements or security proofs. See [docs/inventory.md](docs/inventory.md) for the workflow, heuristics, and limits.
 
 Some sections below describe the original product vision and aspirational capabilities. They are not a claim that those functions are implemented. See [SPEC.md](SPEC.md) for the vision and this section for present behavior.
 
@@ -66,6 +66,13 @@ Some sections below describe the original product vision and aspirational capabi
 ### Assistant and integrations
 19. **Intent-aware quantum engineer** — focuses nodes, opens pages, and queues simulations from natural language.
 20. **Structured API** — every capability is available headlessly under `/api/v1`.
+
+### Cryptographic inventory
+21. **Scoped records** — one workspace per system, team, or organization, holding metadata only: never key material.
+22. **Server-side views** — free-text search plus filters for migration status, target standard, sensitivity, and asset type, with name, recency, and attention sort orders.
+23. **Readiness report** — migration-status distribution, average attention score, long-lived-data count, overdue and due-soon targets, and a top-five attention queue.
+24. **Per-record editing** — update any inventory field from the client editor or with a `PATCH` request.
+25. **Exports** — spreadsheet-safe CSV that follows the current filtered view, plus JSON.
 
 ---
 
@@ -119,6 +126,13 @@ All endpoints are under `/api/v1` and validate input with Zod.
 | `POST` | `/api/v1/ai/chat` | Quantum-engineer reply plus actions |
 | `POST` | `/api/v1/share-links` | Encode a shareable view |
 | `GET` | `/api/v1/share-links/:token` | Decode a shareable view |
+| `GET`/`POST` | `/api/v1/workspaces` | List or create protocol-study and inventory scopes |
+| `DELETE` | `/api/v1/workspaces/:id` | Delete a scope with its runs and inventory |
+| `GET`/`POST` | `/api/v1/workspaces/:id/assets` | List (filtered) or add inventory records |
+| `PATCH`/`DELETE` | `/api/v1/workspaces/:id/assets/:assetId` | Update or remove one inventory record |
+| `GET` | `/api/v1/workspaces/:id/inventory/report` | Readiness summary and attention queue |
+| `GET` | `/api/v1/workspaces/:id/inventory/export` | CSV export of the filtered inventory |
+| `POST` | `/api/v1/workspaces/:id/runs` | Save a simulation report to a study |
 
 Validation failures return `400` with a machine-readable `issues` array.
 Unknown routes return a structured `404`, and unexpected failures never leak

@@ -139,6 +139,50 @@ export const ACTIONS: SimulationAction[] = [
 
 export const ACTION_IDS = ACTIONS.map((action) => action.id) as [string, ...string[]];
 
+/** Inventory vocabulary shared by the API, the client forms, and CSV export. */
+export const ASSET_TYPES = ['TLS certificate', 'VPN', 'SSH', 'Code signing', 'PKI', 'Stored data', 'Other'] as const;
+export type AssetType = (typeof ASSET_TYPES)[number];
+
+export const DATA_SENSITIVITIES = ['Public', 'Internal', 'Confidential', 'Restricted'] as const;
+export type DataSensitivity = (typeof DATA_SENSITIVITIES)[number];
+
+export const MIGRATION_STATUSES = [
+  'Unknown',
+  'Not started',
+  'Assessing',
+  'Planned',
+  'In progress',
+  'Migrated',
+  'Exception'
+] as const;
+export type MigrationStatus = (typeof MIGRATION_STATUSES)[number];
+
+export const TARGET_STANDARDS = [
+  'Undecided',
+  'ML-KEM (FIPS 203)',
+  'ML-DSA (FIPS 204)',
+  'SLH-DSA (FIPS 205)',
+  'Hybrid / vendor-defined'
+] as const;
+export type TargetStandard = (typeof TARGET_STANDARDS)[number];
+
+export const INVENTORY_SORTS = ['system', 'updated', 'attention'] as const;
+export type InventorySort = (typeof INVENTORY_SORTS)[number];
+
+/**
+ * Planning weight per migration status, used for the readiness heuristic.
+ * Exception is tracked but deliberately earns little progress credit.
+ */
+export const MIGRATION_PROGRESS: Record<MigrationStatus, number> = {
+  Unknown: 0,
+  'Not started': 0,
+  Assessing: 15,
+  Planned: 40,
+  'In progress': 70,
+  Migrated: 100,
+  Exception: 25
+};
+
 export const SUGGESTIONS = [
   'Which nodes are most at risk?',
   'Simulate link degradation on Geneva–Zurich QKD',

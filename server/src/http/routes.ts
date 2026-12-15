@@ -2,11 +2,17 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 
 import {
-  chatRequestSchema,
+  assetsToCsv,
+  buildInventoryReport,
   catalogQuerySchema,
+  chatRequestSchema,
+  cryptoAssetInputSchema,
+  filterInventoryAssets,
+  inventoryQuerySchema,
   shareLinkSchema,
   simulationRequestSchema,
-  type CatalogQuery
+  type CatalogQuery,
+  type InventoryQuery
 } from '@quantumnexus/shared';
 
 import { asyncHandler, validateBody, validateQuery } from './middleware.js';
@@ -25,8 +31,8 @@ import {
 
 export const apiRouter = Router();
 
-function queryOf(req: Request): CatalogQuery {
-  return (req as Request & { validatedQuery: CatalogQuery }).validatedQuery;
+function queryOf<T>(req: Request): T {
+  return (req as Request & { validatedQuery: T }).validatedQuery;
 }
 
 apiRouter.get('/v1/version', (_req, res) => {
@@ -38,7 +44,7 @@ apiRouter.get('/v1/capabilities', (_req, res) => {
 });
 
 apiRouter.get('/v1/catalog', validateQuery(catalogQuerySchema), (req, res) => {
-  res.json(listEntities(queryOf(req)));
+  res.json(listEntities(queryOf<CatalogQuery>(req)));
 });
 
 apiRouter.get('/v1/catalog/:id', (req, res, next) => {
@@ -76,16 +82,26 @@ apiRouter.delete('/v1/workspaces/:id', asyncHandler(async (req, res) => {
   res.status(204).end();
 }));
 
-const cryptoAssetInput = z.object({ system: z.string().trim().min(1).max(160), owner: z.string().trim().max(120).default(''), algorithm: z.string().trim().min(1).max(120), protocol: z.string().trim().max(120).default(''), assetType: z.enum(['TLS certificate', 'VPN', 'SSH', 'Code signing', 'PKI', 'Stored data', 'Other']), dataSensitivity: z.enum(['Public', 'Internal', 'Confidential', 'Restricted']), longLivedData: z.boolean().default(false), migrationStatus: z.enum(['Unknown', 'Not started', 'Assessing', 'Planned', 'In progress', 'Migrated', 'Exception']), targetStandard: z.enum(['Undecided', 'ML-KEM (FIPS 203)', 'ML-DSA (FIPS 204)', 'SLH-DSA (FIPS 205)', 'Hybrid / vendor-defined']), targetDate: z.string().max(10).default(''), notes: z.string().trim().max(2000).default('') });
-apiRouter.get('/v1/workspaces/:id/assets', asyncHandler(async (req, res) => {
-  const project = (await workspaceStore.list()).find((item) => item.id === req.params.id);
-  if (!project) throw Object.assign(new Error('Project not found'), { statusCode: 404, code: 'PROJECT_NOT_FOUND' });
-  res.json({ assets: project.assets });
+apiRouter.get('/v1/workspaces/:id/assets', validateQuery(inventoryQuerySchema), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.get(req.params.id ?? '');
+  const query = queryOf<InventoryQuery>(req);
+  const assets = filterInventoryAssets(project.assets, query);
+  res.json({ assets, total: project.assets.length, matched: assets.length, query });
 }));
-apiRouter.post('/v1/workspaces/:id/assets', validateBody(cryptoAssetInput), asyncHandler(async (req, res) => {
+apiRouter.get('/v1/workspaces/:id/inventory/report', asyncHandler(async (req, res) => {
+  const project = await workspaceStore.get(req.params.id ?? '');
+  res.json({ report: buildInventoryReport(project.assets) });
+}));
+apiRouter.get('/v1/workspaces/:id/inventory/export', validateQuery(inventoryQuerySchema), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.get(req.params.id ?? '');
+  const assets = filterInventoryAssets(project.assets, queryOf<InventoryQuery>(req));
+  res.set('Content-Disposition', 'attachment; filename="cryptographic-inventory.csv"');
+  res.type('text/csv').send(assetsToCsv(assets));
+}));
+apiRouter.post('/v1/workspaces/:id/assets', validateBody(cryptoAssetInputSchema), asyncHandler(async (req, res) => {
   res.status(201).json({ asset: await workspaceStore.addAsset(req.params.id ?? '', req.body) });
 }));
-apiRouter.patch('/v1/workspaces/:id/assets/:assetId', validateBody(cryptoAssetInput.partial()), asyncHandler(async (req, res) => {
+apiRouter.patch('/v1/workspaces/:id/assets/:assetId', validateBody(cryptoAssetInputSchema.partial()), asyncHandler(async (req, res) => {
   res.json({ asset: await workspaceStore.updateAsset(req.params.id ?? '', req.params.assetId ?? '', req.body) });
 }));
 apiRouter.delete('/v1/workspaces/:id/assets/:assetId', asyncHandler(async (req, res) => {
