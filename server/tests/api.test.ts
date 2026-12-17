@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { ACTIONS, ENTITIES } from '@quantumnexus/shared';
 
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createLogger } from '../src/logger.js';
+import { AuthService } from '../src/services/auth.service.js';
+import { authStore } from '../src/store/authStore.js';
 
 const config = loadConfig({
   NODE_ENV: 'test',
@@ -17,6 +19,14 @@ const app = createApp({ config, logger });
 
 const first = ENTITIES[0];
 if (!first) throw new Error('Catalogue fixture is missing');
+
+// Saved projects are per-account data; the simulator itself is public.
+let cookie: string;
+beforeAll(async () => {
+  const user = await authStore.upsertUser({ email: 'api-test@example.com', displayName: 'API Test' });
+  const session = await new AuthService(authStore, 1).createSession(user.id);
+  cookie = `quantumnexus_session=${session.token}`;
+});
 
 describe('service metadata', () => {
   it('reports health and version', async () => {
@@ -105,16 +115,16 @@ describe('simulation API', () => {
   });
 
   it('persists a seeded study and its simulation report', async () => {
-    const created = await request(app).post('/api/v1/workspaces')
+    const created = await request(app).post('/api/v1/workspaces').set('Cookie', cookie)
       .send({ name: 'Repeatable study', seed: 'study-seed-42', notes: 'Keep assumptions with the result.' }).expect(201);
     const projectId = created.body.project.id as string;
-    const saved = await request(app).post(`/api/v1/workspaces/${projectId}/runs`)
+    const saved = await request(app).post(`/api/v1/workspaces/${projectId}/runs`).set('Cookie', cookie)
       .send({ ...body, seed: 'study-seed-42' }).expect(201);
     expect(saved.body.project.runs).toHaveLength(1);
     expect(saved.body.result.seed).toBe('study-seed-42');
-    const listed = await request(app).get('/api/v1/workspaces').expect(200);
+    const listed = await request(app).get('/api/v1/workspaces').set('Cookie', cookie).expect(200);
     expect(listed.body.projects.find((item: { id: string }) => item.id === projectId).runs[0].result.seed).toBe('study-seed-42');
-    await request(app).delete(`/api/v1/workspaces/${projectId}`).expect(204);
+    await request(app).delete(`/api/v1/workspaces/${projectId}`).set('Cookie', cookie).expect(204);
   });
 });
 

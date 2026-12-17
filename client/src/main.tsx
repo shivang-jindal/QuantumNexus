@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { ToastProvider } from './components/Toast';
 import { ConfirmProvider } from './components/ConfirmDialog';
+import { AuthProvider } from './lib/auth';
 import { AppRouter } from './routes';
 import './styles/tokens.css';
 
@@ -25,11 +26,13 @@ createRoot(container).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <ToastProvider>
-          <ConfirmProvider>
-            <AppRouter />
-          </ConfirmProvider>
-        </ToastProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <ConfirmProvider>
+              <AppRouter />
+            </ConfirmProvider>
+          </ToastProvider>
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>

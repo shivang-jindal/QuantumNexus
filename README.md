@@ -27,7 +27,27 @@ The repository is a complete open-source product:
 
 ## Quantum protocol studies
 
-QuantumNexus supports exploratory quantum-network and protocol planning. Create a named study with a seed and explicit assumptions, run a link or security scenario using that seed, and retain/export its model report. The catalogue and outputs are illustrative simulations; they are not live device measurements, cryptographic security proofs, or deployment advice. Studies are stored in `.data/workspaces.json` (override with `WORKSPACE_FILE`) on the server installation. This file is single-installation storage, not accounts or cloud collaboration.
+QuantumNexus supports exploratory quantum-network and protocol planning. Create a named study with a seed and explicit assumptions, run a link or security scenario using that seed, and retain/export its model report. The catalogue and outputs are illustrative simulations; they are not live device measurements, cryptographic security proofs, or deployment advice. Studies are stored in `.data/workspaces.json` (override with `WORKSPACE_FILE`) on the server installation. Saving requires sign-in (Google only) and each study is scoped to the account that created it; the file is still single-installation storage, not cloud collaboration.
+
+## Sign-in and saved data
+
+Google is the only sign-in method: the browser obtains a Firebase ID token
+from a Google popup, and the API verifies it against Google's published keys
+(signature, audience, issuer, `google.com` provider, verified email) before
+creating or linking an account. Sessions are opaque random tokens in an
+HTTP-only cookie; only their SHA-256 hashes are stored.
+
+This is a public simulator, so **the simulator is not gated**. Overview,
+catalogue, simulation, the NIST intelligence feed, assistant and share links
+work anonymously. Saved projects and their cryptographic inventories require
+an account, and another account gets a 404 for a project it does not own,
+never a peek. Accounts and sessions live in `.data/auth.json` next to the
+workspace file (override with `AUTH_FILE`), which keeps the repo's
+no-database architecture intact.
+
+Configure the Firebase project id on the API (`FIREBASE_PROJECT_ID`) and the
+public web config for the client (`VITE_FIREBASE_*`). Without them the Google
+button is disabled with an honest note instead of failing after a click.
 
 ---
 

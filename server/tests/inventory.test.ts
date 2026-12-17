@@ -14,6 +14,8 @@ import {
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createLogger } from '../src/logger.js';
+import { AuthService } from '../src/services/auth.service.js';
+import { authStore } from '../src/store/authStore.js';
 
 const config = loadConfig({
   NODE_ENV: 'test',
@@ -22,6 +24,24 @@ const config = loadConfig({
   CORS_ORIGIN: 'http://localhost:5173'
 } as NodeJS.ProcessEnv);
 const app = createApp({ config, logger: createLogger(config) });
+
+// Saved projects and inventories are per-account data.
+let cookie: string;
+beforeAll(async () => {
+  const user = await authStore.upsertUser({ email: 'inventory-test@example.com', displayName: 'Inventory Test' });
+  const session = await new AuthService(authStore, 1).createSession(user.id);
+  cookie = `quantumnexus_session=${session.token}`;
+});
+
+/** Every request carries the test session; public routes simply ignore it. */
+function authed() {
+  return {
+    get: (path: string) => request(app).get(path).set('Cookie', cookie),
+    post: (path: string) => request(app).post(path).set('Cookie', cookie),
+    patch: (path: string) => request(app).patch(path).set('Cookie', cookie),
+    delete: (path: string) => request(app).delete(path).set('Cookie', cookie)
+  };
+}
 
 function asset(overrides: Partial<InventoryAssetLike>): InventoryAssetLike {
   return {
@@ -141,7 +161,7 @@ describe('inventory API', () => {
   let projectId = '';
 
   beforeAll(async () => {
-    const created = await request(app)
+    const created = await authed()
       .post('/api/v1/workspaces')
       .send({ name: 'API inventory scope', seed: 'inventory-seed', notes: 'Metadata only.' })
       .expect(201);
@@ -149,11 +169,11 @@ describe('inventory API', () => {
   });
 
   afterAll(async () => {
-    await request(app).delete(`/api/v1/workspaces/${projectId}`);
+    await authed().delete(`/api/v1/workspaces/${projectId}`);
   });
 
   it('creates records with defaults and rejects malformed target dates', async () => {
-    const created = await request(app)
+    const created = await authed()
       .post(`/api/v1/workspaces/${projectId}/assets`)
       .send({
         system: 'Payments gateway',
@@ -170,7 +190,7 @@ describe('inventory API', () => {
     expect(created.body.asset.id).toMatch(/^[0-9a-f-]{36}$/);
 
     for (const targetDate of ['30/06/2026', '2026-02-31']) {
-      const invalid = await request(app)
+      const invalid = await authed()
         .post(`/api/v1/workspaces/${projectId}/assets`)
         .send({
           system: 'Bad date service',
@@ -187,7 +207,7 @@ describe('inventory API', () => {
   });
 
   it('lists, filters, and reports the scope', async () => {
-    await request(app)
+    await authed()
       .post(`/api/v1/workspaces/${projectId}/assets`)
       .send({
         system: 'Build runners',
@@ -201,28 +221,28 @@ describe('inventory API', () => {
       })
       .expect(201);
 
-    const all = await request(app).get(`/api/v1/workspaces/${projectId}/assets`).expect(200);
+    const all = await authed().get(`/api/v1/workspaces/${projectId}/assets`).expect(200);
     expect(all.body).toMatchObject({ total: 2, matched: 2 });
     expect(all.body.assets).toHaveLength(2);
 
-    const filtered = await request(app)
+    const filtered = await authed()
       .get(`/api/v1/workspaces/${projectId}/assets?migrationStatus=${encodeURIComponent('Not started')}`)
       .expect(200);
     expect(filtered.body.matched).toBe(1);
 
-    const searched = await request(app).get(`/api/v1/workspaces/${projectId}/assets?q=payments`).expect(200);
+    const searched = await authed().get(`/api/v1/workspaces/${projectId}/assets?q=payments`).expect(200);
     expect(searched.body.matched).toBe(1);
 
-    const report = await request(app).get(`/api/v1/workspaces/${projectId}/inventory/report`).expect(200);
+    const report = await authed().get(`/api/v1/workspaces/${projectId}/inventory/report`).expect(200);
     expect(report.body.report).toMatchObject({ total: 2, overdueCount: 1, migratedCount: 1 });
     expect(report.body.report.readinessPercent).toBe(50);
   });
 
   it('updates a record and reflects it in the report', async () => {
-    const listed = await request(app).get(`/api/v1/workspaces/${projectId}/assets?q=payments`).expect(200);
+    const listed = await authed().get(`/api/v1/workspaces/${projectId}/assets?q=payments`).expect(200);
     const assetId = listed.body.assets[0].id as string;
 
-    const patched = await request(app)
+    const patched = await authed()
       .patch(`/api/v1/workspaces/${projectId}/assets/${assetId}`)
       .send({ migrationStatus: 'In progress', targetDate: '2027-01-01', owner: 'Payments team' })
       .expect(200);
@@ -233,10 +253,10 @@ describe('inventory API', () => {
       system: 'Payments gateway'
     });
 
-    const report = await request(app).get(`/api/v1/workspaces/${projectId}/inventory/report`).expect(200);
+    const report = await authed().get(`/api/v1/workspaces/${projectId}/inventory/report`).expect(200);
     expect(report.body.report.overdueCount).toBe(0);
 
-    const unknown = await request(app)
+    const unknown = await authed()
       .patch(`/api/v1/workspaces/${projectId}/assets/not-an-asset`)
       .send({ owner: 'Nobody' })
       .expect(404);
@@ -244,7 +264,7 @@ describe('inventory API', () => {
   });
 
   it('exports the filtered scope as CSV', async () => {
-    const response = await request(app)
+    const response = await authed()
       .get(`/api/v1/workspaces/${projectId}/inventory/export?migrationStatus=${encodeURIComponent('Migrated')}`)
       .expect(200);
     expect(response.headers['content-type']).toContain('text/csv');
@@ -256,14 +276,14 @@ describe('inventory API', () => {
   });
 
   it('deletes a record and returns a typed 404 for unknown scopes', async () => {
-    const listed = await request(app).get(`/api/v1/workspaces/${projectId}/assets?q=runners`).expect(200);
+    const listed = await authed().get(`/api/v1/workspaces/${projectId}/assets?q=runners`).expect(200);
     const assetId = listed.body.assets[0].id as string;
-    await request(app).delete(`/api/v1/workspaces/${projectId}/assets/${assetId}`).expect(204);
+    await authed().delete(`/api/v1/workspaces/${projectId}/assets/${assetId}`).expect(204);
 
-    const remaining = await request(app).get(`/api/v1/workspaces/${projectId}/assets`).expect(200);
+    const remaining = await authed().get(`/api/v1/workspaces/${projectId}/assets`).expect(200);
     expect(remaining.body.total).toBe(1);
 
-    const missing = await request(app).get('/api/v1/workspaces/not-a-project/assets').expect(404);
+    const missing = await authed().get('/api/v1/workspaces/not-a-project/assets').expect(404);
     expect(missing.body.error.code).toBe('PROJECT_NOT_FOUND');
   });
 });
