@@ -9,9 +9,11 @@
 
 import {
   DATA_SENSITIVITIES,
+  MIGRATION_PHASES,
   MIGRATION_PROGRESS,
   MIGRATION_STATUSES,
   TARGET_STANDARDS,
+  type MigrationPhaseKey,
   type MigrationStatus
 } from './constants.js';
 import { inventoryReportSchema, type InventoryQuery, type InventoryReport } from './schemas.js';
@@ -239,4 +241,292 @@ export function assetsToCsv(assets: InventoryAssetLike[]): string {
     ];
   });
   return [INVENTORY_CSV_HEADER, ...rows].map((row) => row.map(csvCell).join(',')).join('\n') + '\n';
+}
+
+/* -------------------------------------------------------------------------- */
+/* Crypto-agility migration roadmap                                           */
+/* -------------------------------------------------------------------------- */
+
+export interface RoadmapAsset {
+  id: string;
+  system: string;
+  owner: string;
+  algorithm: string;
+  assetType: string;
+  dataSensitivity: string;
+  longLivedData: boolean;
+  migrationStatus: string;
+  targetStandard: string;
+  targetDate: string;
+  attentionScore: number;
+  attentionBand: AttentionBand;
+  flags: string[];
+}
+
+export interface MigrationRoadmap {
+  asOf: string;
+  total: number;
+  phases: Array<{
+    key: MigrationPhaseKey;
+    name: string;
+    goal: string;
+    exitCriteria: string[];
+    count: number;
+    sharePercent: number;
+    overdueCount: number;
+    longLivedCount: number;
+    assets: RoadmapAsset[];
+  }>;
+  snapshot: {
+    readinessPercent: number;
+    migratedCount: number;
+    inProgressCount: number;
+    notStartedCount: number;
+    exceptionCount: number;
+    overdueCount: number;
+    dueSoonCount: number;
+    longLivedNotMigrated: number;
+    undecidedTargetCount: number;
+  };
+  nextActions: string[];
+  caveat: string;
+}
+
+/** Workflow phase for a stored migration status. */
+export function phaseForKey(status: string): MigrationPhaseKey {
+  switch (status) {
+    case 'Assessing':
+      return 'assess';
+    case 'Planned':
+      return 'plan';
+    case 'In progress':
+      return 'migrate';
+    case 'Migrated':
+    case 'Exception':
+      return 'verify';
+    default:
+      return 'discover';
+  }
+}
+
+/**
+ * Sequence the inventory into the five migration phases.
+ *
+ * The mapping from status to phase is deliberately simple and documented, and
+ * within a phase assets are ordered by the attention heuristic. The roadmap
+ * does not claim that an asset is compliant: it says where the review work is.
+ */
+export function buildMigrationRoadmap(
+  assets: InventoryAssetLike[],
+  asOf = new Date()
+): MigrationRoadmap {
+  const asOfDay = isoDay(asOf);
+  const report = buildInventoryReport(assets, asOf);
+  const openTarget = (status: string) => status !== 'Migrated' && status !== 'Exception';
+
+  const roadmapAssets: RoadmapAsset[] = assets.map((asset) => {
+    const assessment = assessAsset(asset);
+    const flags: string[] = [];
+    if (asset.owner.trim() === '') flags.push('No owner');
+    if (asset.targetStandard === 'Undecided') flags.push('Target undecided');
+    if (asset.targetDate === '') flags.push('No target date');
+    if (asset.targetDate !== '' && asset.targetDate < asOfDay && openTarget(asset.migrationStatus)) {
+      flags.push('Target date overdue');
+    }
+    if (asset.longLivedData) flags.push('Long-lived data');
+    if (asset.migrationStatus === 'Exception') flags.push('Exception - accepted risk needs review');
+    if (asset.migrationStatus === 'Migrated') flags.push('Migrated - verify and retire the legacy path');
+    if (assessment.factors.includes('classical public-key family')) flags.push('Classical public-key family');
+
+    return {
+      id: asset.id ?? asset.system,
+      system: asset.system,
+      owner: asset.owner,
+      algorithm: asset.algorithm,
+      assetType: asset.assetType,
+      dataSensitivity: asset.dataSensitivity,
+      longLivedData: asset.longLivedData,
+      migrationStatus: asset.migrationStatus,
+      targetStandard: asset.targetStandard,
+      targetDate: asset.targetDate,
+      attentionScore: assessment.score,
+      attentionBand: assessment.band,
+      flags
+    };
+  });
+
+  const phases = MIGRATION_PHASES.map((phase) => {
+    const phaseAssets = roadmapAssets
+      .filter((asset) => phaseForKey(asset.migrationStatus) === phase.key)
+      .sort(
+        (a, b) =>
+          b.attentionScore - a.attentionScore || a.system.localeCompare(b.system)
+      );
+    return {
+      key: phase.key,
+      name: phase.name,
+      goal: phase.goal,
+      exitCriteria: [...phase.exitCriteria],
+      count: phaseAssets.length,
+      sharePercent: round((phaseAssets.length / Math.max(1, roadmapAssets.length)) * 100),
+      overdueCount: phaseAssets.filter((asset) => asset.flags.includes('Target date overdue')).length,
+      longLivedCount: phaseAssets.filter((asset) => asset.longLivedData).length,
+      assets: phaseAssets
+    };
+  });
+
+  const longLivedNotMigrated = roadmapAssets.filter(
+    (asset) => asset.longLivedData && openTarget(asset.migrationStatus)
+  ).length;
+  const undecidedTargetCount = roadmapAssets.filter(
+    (asset) => asset.targetStandard === 'Undecided'
+  ).length;
+
+  const nextActions: string[] = [];
+  const byKey = new Map(phases.map((phase) => [phase.key, phase]));
+  const discover = byKey.get('discover')!.count;
+  const assess = byKey.get('assess')!.count;
+  const plan = byKey.get('plan')!.count;
+  const migrate = byKey.get('migrate')!.count;
+  const verify = byKey.get('verify')!.count;
+  if (report.overdueCount > 0) {
+    nextActions.push(`Review ${report.overdueCount} overdue target date(s) with their owners: replan or record an exception.`);
+  }
+  if (discover > 0) {
+    nextActions.push(`Classify ${discover} unstarted asset(s): owner, algorithm, protocol and long-lived data.`);
+  }
+  if (assess > 0 && undecidedTargetCount > 0) {
+    nextActions.push(`Assess ${assess} asset(s) and choose a target standard for ${undecidedTargetCount} asset(s) - an undecided target cannot be planned.`);
+  } else if (assess > 0) {
+    nextActions.push(`Assess ${assess} asset(s): confirm sensitivity and commit a target date.`);
+  } else if (undecidedTargetCount > 0) {
+    nextActions.push(`Choose a target standard for ${undecidedTargetCount} asset(s) - an undecided target cannot be planned.`);
+  }
+  if (longLivedNotMigrated > 0) {
+    nextActions.push(`Prioritise ${longLivedNotMigrated} long-lived asset(s): their confidentiality has to outlast the migration.`);
+  }
+  if (plan > 0) {
+    nextActions.push(`Sequence ${plan} planned asset(s): commit an owner and a date per asset.`);
+  }
+  if (migrate > 0) {
+    nextActions.push(`Track ${migrate} in-progress migration(s) to deployment evidence.`);
+  }
+  if (verify > 0) {
+    nextActions.push(`Verify ${verify} deployed asset(s) and retire their legacy algorithms.`);
+  }
+
+  return {
+    asOf: asOfDay,
+    total: roadmapAssets.length,
+    phases,
+    snapshot: {
+      readinessPercent: report.readinessPercent,
+      migratedCount: report.migratedCount,
+      inProgressCount: report.inProgressCount,
+      notStartedCount: report.notStartedCount,
+      exceptionCount: roadmapAssets.filter((asset) => asset.migrationStatus === 'Exception').length,
+      overdueCount: report.overdueCount,
+      dueSoonCount: report.dueSoonCount,
+      longLivedNotMigrated,
+      undecidedTargetCount
+    },
+    nextActions: nextActions.slice(0, 5),
+    caveat:
+      'This roadmap sequences review work from self-reported metadata. It is not a compliance attestation, a cryptographic risk rating, or proof that an asset is post-quantum ready.'
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Board-ready migration summary                                              */
+/* -------------------------------------------------------------------------- */
+
+function mdCell(value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
+/**
+ * A one-page migration summary for a board or steering meeting, as Markdown.
+ *
+ * It is generated from the same report and roadmap the screen shows, so the
+ * document and the app can never disagree. Every caveat is included in the
+ * document itself.
+ */
+export function buildMigrationSummaryMarkdown(input: {
+  workspaceName: string;
+  assets: InventoryAssetLike[];
+  asOf?: Date;
+}): string {
+  const asOf = input.asOf ?? new Date();
+  const roadmap = buildMigrationRoadmap(input.assets, asOf);
+  const report = buildInventoryReport(input.assets, asOf);
+  const lines: string[] = [];
+
+  lines.push(`# Cryptographic migration summary - ${mdCell(input.workspaceName)}`, '');
+  lines.push(
+    `Generated ${roadmap.asOf} from the QuantumNexus cryptographic inventory. Metadata only: no keys, secrets or certificate material are included.`,
+    ''
+  );
+
+  lines.push('## Snapshot', '');
+  lines.push(`- **Assets in scope:** ${roadmap.total}`);
+  lines.push(`- **Readiness heuristic:** ${roadmap.snapshot.readinessPercent}% (mean migration-progress weight, not a compliance score)`);
+  lines.push(`- **Migrated:** ${roadmap.snapshot.migratedCount} · **In progress:** ${roadmap.snapshot.inProgressCount} · **Not started:** ${roadmap.snapshot.notStartedCount}`);
+  lines.push(`- **Exceptions (accepted risk):** ${roadmap.snapshot.exceptionCount}`);
+  lines.push(`- **Overdue target dates:** ${roadmap.snapshot.overdueCount} · **Due within 90 days:** ${roadmap.snapshot.dueSoonCount}`);
+  lines.push(`- **Long-lived assets not migrated:** ${roadmap.snapshot.longLivedNotMigrated}`);
+  lines.push(`- **Undecided target standards:** ${roadmap.snapshot.undecidedTargetCount}`, '');
+
+  lines.push('## Roadmap by phase', '');
+  lines.push('| Phase | Assets | Share | Overdue | Long-lived |');
+  lines.push('| --- | ---: | ---: | ---: | ---: |');
+  for (const phase of roadmap.phases) {
+    lines.push(`| ${mdCell(phase.name)} | ${phase.count} | ${phase.sharePercent}% | ${phase.overdueCount} | ${phase.longLivedCount} |`);
+  }
+  lines.push('');
+
+  for (const phase of roadmap.phases) {
+    if (phase.count === 0) continue;
+    lines.push(`### ${phase.name} (${phase.count})`, '');
+    lines.push(`_${phase.goal}_`, '');
+    lines.push(`Exit criteria: ${phase.exitCriteria.join('; ')}.`, '');
+    for (const asset of phase.assets.slice(0, 10)) {
+      const flags = asset.flags.length > 0 ? ` - ${asset.flags.join(', ')}` : '';
+      lines.push(
+        `- **${mdCell(asset.system)}** (${mdCell(asset.owner || 'no owner')}) · ${mdCell(asset.migrationStatus)} · target ${mdCell(asset.targetStandard)}${asset.targetDate ? ` by ${asset.targetDate}` : ''}${flags}`
+      );
+    }
+    if (phase.assets.length > 10) lines.push(`- …and ${phase.assets.length - 10} more`);
+    lines.push('');
+  }
+
+  lines.push('## Attention queue', '');
+  if (report.attention.length === 0) {
+    lines.push('Nothing in the attention queue.', '');
+  } else {
+    lines.push('| System | Status | Target | Score | Why |');
+    lines.push('| --- | --- | --- | ---: | --- |');
+    for (const entry of report.attention) {
+      lines.push(
+        `| ${mdCell(entry.system)} | ${mdCell(entry.migrationStatus)} | ${mdCell(entry.targetStandard)} | ${entry.score} | ${mdCell(entry.factors.join('; ') || 'no factors')} |`
+      );
+    }
+    lines.push('');
+  }
+
+  lines.push('## Recommended next actions', '');
+  if (roadmap.nextActions.length === 0) {
+    lines.push('No open migration work is recorded.', '');
+  } else {
+    for (const action of roadmap.nextActions) lines.push(`1. ${action}`);
+    lines.push('');
+  }
+
+  lines.push('## What this document is not', '');
+  lines.push(roadmap.caveat, '');
+  lines.push(
+    'Inventory completion and the readiness percentage do not prove compliance, cryptographic safety, or migration readiness. Target standards are references (NIST FIPS 203/204/205); the choice of protocol and implementation still requires cryptographic review.',
+    ''
+  );
+
+  return `${lines.join('\n')}\n`;
 }

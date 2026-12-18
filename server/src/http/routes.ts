@@ -4,6 +4,8 @@ import { z } from 'zod';
 import {
   assetsToCsv,
   buildInventoryReport,
+  buildMigrationRoadmap,
+  buildMigrationSummaryMarkdown,
   catalogQuerySchema,
   chatRequestSchema,
   cryptoAssetInputSchema,
@@ -103,6 +105,27 @@ apiRouter.get('/v1/workspaces/:id/inventory/export', requireAuthenticated(), val
   const assets = filterInventoryAssets(project.assets, queryOf<InventoryQuery>(req));
   res.set('Content-Disposition', 'attachment; filename="cryptographic-inventory.csv"');
   res.type('text/csv').send(assetsToCsv(assets));
+}));
+/**
+ * Crypto-agility roadmap: the same inventory sequenced into five phases.
+ * Read-only, derived from stored metadata and never persisted.
+ */
+apiRouter.get('/v1/workspaces/:id/inventory/roadmap', requireAuthenticated(), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.get(req.params.id ?? '', req.principal!.user.id);
+  res.json({
+    workspace: { id: project.id, name: project.name },
+    roadmap: buildMigrationRoadmap(project.assets)
+  });
+}));
+/**
+ * Board-ready migration summary as Markdown. Generated from the same roadmap
+ * the screen shows, including every caveat in the document itself.
+ */
+apiRouter.get('/v1/workspaces/:id/inventory/roadmap/export', requireAuthenticated(), asyncHandler(async (req, res) => {
+  const project = await workspaceStore.get(req.params.id ?? '', req.principal!.user.id);
+  const markdown = buildMigrationSummaryMarkdown({ workspaceName: project.name, assets: project.assets });
+  res.set('Content-Disposition', `attachment; filename="migration-summary-${new Date().toISOString().slice(0, 10)}.md"`);
+  res.type('text/markdown').send(markdown);
 }));
 apiRouter.post('/v1/workspaces/:id/assets', requireAuthenticated(), validateBody(cryptoAssetInputSchema), asyncHandler(async (req, res) => {
   res.status(201).json({ asset: await workspaceStore.addAsset(req.params.id ?? '', req.body, req.principal!.user.id) });

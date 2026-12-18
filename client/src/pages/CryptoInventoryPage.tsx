@@ -26,7 +26,8 @@ import {
   type CryptoAsset,
   type CryptoAssetInput,
   type InventoryQuery,
-  type InventoryReport
+  type InventoryReport,
+  type MigrationRoadmap
 } from '@quantumnexus/shared';
 
 import { AssetEditDialog } from '../components/AssetEditDialog';
@@ -38,6 +39,7 @@ import { cx, downloadJson, downloadText } from '../lib/format';
 
 type Project = { id: string; name: string; seed: string };
 type AssetsResponse = { assets: CryptoAsset[]; total: number; matched: number };
+type RoadmapResponse = { workspace: { id: string; name: string }; roadmap: MigrationRoadmap };
 type NistUpdates = {
   updates: Array<{ title: string; date: string | null; summary: string; url: string }>;
   fetchedAt: string;
@@ -199,6 +201,83 @@ function ReadinessPanel({ report }: { report: InventoryReport }) {
   );
 }
 
+function RoadmapPanel({
+  roadmap,
+  onExport,
+  exporting
+}: {
+  roadmap: MigrationRoadmap;
+  onExport: () => void;
+  exporting: boolean;
+}) {
+  return (
+    <Panel
+      title="Crypto-agility migration roadmap"
+      description="The same inventory sequenced into five phases. A phase is a workflow stage, not a certification: nothing here proves an asset is post-quantum ready."
+      actions={
+        <button
+          className="btn text-xs"
+          onClick={onExport}
+          disabled={exporting || roadmap.total === 0}
+          title={
+            roadmap.total === 0
+              ? 'Add an inventory item first'
+              : exporting
+                ? 'Writing the summary…'
+                : 'Download a board-ready Markdown summary of this roadmap'
+          }
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          {exporting ? 'Exporting…' : 'Board summary (.md)'}
+        </button>
+      }
+    >
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+        {roadmap.phases.map((phase) => (
+          <div key={phase.key} className="rounded-lg border border-line bg-surface-sunken/45 p-3">
+            <p className="text-3xs font-semibold uppercase tracking-[0.12em] text-ink-faint">{phase.name}</p>
+            <p className="mt-1 text-xl font-semibold text-ink">{phase.count}</p>
+            <p className="text-3xs text-ink-faint">
+              {phase.sharePercent}% of assets
+              {phase.overdueCount ? ` · ${phase.overdueCount} overdue` : ''}
+              {phase.longLivedCount ? ` · ${phase.longLivedCount} long-lived` : ''}
+            </p>
+            {phase.assets.length ? (
+              <ul className="mt-2 space-y-0.5 text-3xs text-ink-muted">
+                {phase.assets.slice(0, 3).map((asset) => (
+                  <li key={asset.id} className="truncate" title={asset.system}>
+                    {asset.system}
+                  </li>
+                ))}
+                {phase.assets.length > 3 ? (
+                  <li className="text-ink-faint">+{phase.assets.length - 3} more</li>
+                ) : null}
+              </ul>
+            ) : (
+              <p className="mt-2 text-3xs text-ink-faint">Nothing here.</p>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {roadmap.nextActions.length ? (
+        <div className="mt-4">
+          <p className="text-3xs font-semibold uppercase tracking-[0.16em] text-ink-faint">
+            Recommended next actions
+          </p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-ink-muted">
+            {roadmap.nextActions.map((action) => (
+              <li key={action}>{action}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      <p className="mt-3 text-3xs leading-relaxed text-ink-faint">{roadmap.caveat}</p>
+    </Panel>
+  );
+}
+
 export function CryptoInventoryPage() {
   const [projectId, setProjectId] = useState('');
   const [form, setForm] = useState<CryptoAssetInput>(blank);
@@ -244,10 +323,17 @@ export function CryptoInventoryPage() {
       apiGet<{ report: InventoryReport }>(`/workspaces/${encodeURIComponent(effectiveId)}/inventory/report`),
     enabled: Boolean(effectiveId)
   });
+  const roadmap = useQuery({
+    queryKey: ['crypto-roadmap', effectiveId],
+    queryFn: () =>
+      apiGet<RoadmapResponse>(`/workspaces/${encodeURIComponent(effectiveId)}/inventory/roadmap`),
+    enabled: Boolean(effectiveId)
+  });
 
   function invalidateInventory() {
     void client.invalidateQueries({ queryKey: ['crypto-assets'] });
     void client.invalidateQueries({ queryKey: ['crypto-report'] });
+    void client.invalidateQueries({ queryKey: ['crypto-roadmap'] });
     void client.invalidateQueries({ queryKey: ['workspaces'] });
   }
 
@@ -291,6 +377,24 @@ export function CryptoInventoryPage() {
         type: 'success',
         title: 'Inventory exported',
         message: `${Math.max(0, text.trim().split('\n').length - 1)} rows written to CSV.`
+      }),
+    onError: (error: Error) => addToast({ type: 'error', title: 'Export failed', message: error.message })
+  });
+  const exportRoadmap = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(
+        `/api/v1/workspaces/${encodeURIComponent(effectiveId)}/inventory/roadmap/export`
+      );
+      if (!response.ok) throw new Error(`Export failed (${response.status})`);
+      const text = await response.text();
+      downloadText(`migration-summary-${new Date().toISOString().slice(0, 10)}.md`, text);
+      return text;
+    },
+    onSuccess: () =>
+      addToast({
+        type: 'success',
+        title: 'Migration summary exported',
+        message: 'Markdown with the snapshot, phases, attention queue and caveats.'
       }),
     onError: (error: Error) => addToast({ type: 'error', title: 'Export failed', message: error.message })
   });
@@ -373,6 +477,16 @@ export function CryptoInventoryPage() {
       {!effectiveId ? null : (
         <>
           {report.data ? <ReadinessPanel report={report.data.report} /> : null}
+          {roadmap.data ? (
+            <RoadmapPanel
+              roadmap={roadmap.data.roadmap}
+              onExport={() => exportRoadmap.mutate()}
+              exporting={exportRoadmap.isPending}
+            />
+          ) : null}
+          {roadmap.isError ? (
+            <ErrorNote message={(roadmap.error as Error).message} onRetry={() => void roadmap.refetch()} />
+          ) : null}
           {report.isPending ? (
             <Panel>
               <Spinner label="Computing migration readiness…" />

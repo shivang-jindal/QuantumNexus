@@ -170,6 +170,44 @@ export const INVENTORY_SORTS = ['system', 'updated', 'attention'] as const;
 export type InventorySort = (typeof INVENTORY_SORTS)[number];
 
 /**
+ * The five phases of a crypto-agility migration. A phase is a workflow stage,
+ * not a compliance certification: the roadmap only sequences review work.
+ */
+export const MIGRATION_PHASES = [
+  {
+    key: 'discover',
+    name: 'Discover and inventory',
+    goal: 'Know what exists, who owns it and what data it protects.',
+    exitCriteria: ['Owner recorded', 'Algorithm and protocol recorded', 'Long-lived data flagged']
+  },
+  {
+    key: 'assess',
+    name: 'Assess and target',
+    goal: 'Decide which standardized algorithm each asset moves to.',
+    exitCriteria: ['Target standard chosen', 'Target date agreed', 'Sensitivity confirmed']
+  },
+  {
+    key: 'plan',
+    name: 'Plan and sequence',
+    goal: 'Turn the target into an ordered, owned plan.',
+    exitCriteria: ['Dependencies understood', 'Owner and date committed', 'Rollback path known']
+  },
+  {
+    key: 'migrate',
+    name: 'Migrate and deploy',
+    goal: 'Change the cryptography in production.',
+    exitCriteria: ['New algorithm deployed', 'Interoperability tested', 'Monitoring in place']
+  },
+  {
+    key: 'verify',
+    name: 'Verify and retire',
+    goal: 'Prove the change and remove the legacy path.',
+    exitCriteria: ['Legacy algorithm disabled', 'Evidence recorded', 'Exception reviewed']
+  }
+] as const;
+export type MigrationPhaseKey = (typeof MIGRATION_PHASES)[number]['key'];
+
+/**
  * Planning weight per migration status, used for the readiness heuristic.
  * Exception is tracked but deliberately earns little progress credit.
  */

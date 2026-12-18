@@ -49,6 +49,8 @@ All paths are under `/api/v1`.
 | `DELETE` | `/workspaces/:id/assets/:assetId` | Remove a record |
 | `GET` | `/workspaces/:id/inventory/report` | Readiness summary |
 | `GET` | `/workspaces/:id/inventory/export` | CSV of the filtered view |
+| `GET` | `/workspaces/:id/inventory/roadmap` | Five-phase migration roadmap |
+| `GET` | `/workspaces/:id/inventory/roadmap/export` | Board-ready Markdown summary |
 
 List and export queries accept `q` (free text over system, owner, algorithm,
 protocol, target standard, and notes), `assetType`, `dataSensitivity`,
@@ -89,6 +91,41 @@ below 70, and `critical` from 70.
 
 The percentage is a planning signal only. It says nothing about whether a
 chosen target algorithm, protocol, or library is secure or interoperable.
+
+## Migration roadmap
+
+`GET /workspaces/:id/inventory/roadmap` sequences the same records into five
+phases. The phase of a record is derived from its migration status:
+
+| Status | Phase |
+| --- | --- |
+| Unknown, Not started | Discover and inventory |
+| Assessing | Assess and target |
+| Planned | Plan and sequence |
+| In progress | Migrate and deploy |
+| Migrated, Exception | Verify and retire |
+
+Each phase returns its goal, exit criteria, asset count, share, overdue and
+long-lived counts, and its assets ordered by the attention heuristic. Every
+asset carries flags: `No owner`, `Target undecided`, `No target date`,
+`Target date overdue`, `Long-lived data`, `Exception - accepted risk needs
+review`, `Migrated - verify and retire the legacy path`, and
+`Classical public-key family`.
+
+The roadmap also returns a `snapshot` (readiness, migrated/in-progress/not
+started, exceptions, overdue and due-soon, long-lived not migrated, undecided
+targets) and up to five `nextActions` generated from those counts. It is a
+review sequence, not a compliance plan: the `caveat` field says so and is shown
+in the app and the exported document.
+
+## Board-ready summary
+
+`GET /workspaces/:id/inventory/roadmap/export` downloads a Markdown document
+(`migration-summary-YYYY-MM-DD.md`) with the snapshot, a phase table, the assets
+per phase (first ten, with flags), the attention queue, the recommended next
+actions and the limits of the document. It is generated from the same functions
+as the screen, so the document cannot disagree with the app. Markdown table
+cells escape `|` and newlines.
 
 ## CSV export
 

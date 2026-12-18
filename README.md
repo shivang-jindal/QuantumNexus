@@ -93,6 +93,8 @@ Some sections below describe the original product vision and aspirational capabi
 23. **Readiness report** — migration-status distribution, average attention score, long-lived-data count, overdue and due-soon targets, and a top-five attention queue.
 24. **Per-record editing** — update any inventory field from the client editor or with a `PATCH` request.
 25. **Exports** — spreadsheet-safe CSV that follows the current filtered view, plus JSON.
+26. **Crypto-agility roadmap** — the inventory sequenced into five documented phases (discover, assess, plan, migrate, verify) with exit criteria, flags, overdue count and concrete next actions.
+27. **Board-ready summary** — the roadmap exported as a Markdown document with the snapshot, phase table, attention queue and every caveat included.
 
 ---
 
@@ -152,6 +154,8 @@ All endpoints are under `/api/v1` and validate input with Zod.
 | `PATCH`/`DELETE` | `/api/v1/workspaces/:id/assets/:assetId` | Update or remove one inventory record |
 | `GET` | `/api/v1/workspaces/:id/inventory/report` | Readiness summary and attention queue |
 | `GET` | `/api/v1/workspaces/:id/inventory/export` | CSV export of the filtered inventory |
+| `GET` | `/api/v1/workspaces/:id/inventory/roadmap` | Five-phase migration roadmap as JSON |
+| `GET` | `/api/v1/workspaces/:id/inventory/roadmap/export` | Board-ready migration summary as Markdown |
 | `POST` | `/api/v1/workspaces/:id/runs` | Save a simulation report to a study |
 
 Validation failures return `400` with a machine-readable `issues` array.
