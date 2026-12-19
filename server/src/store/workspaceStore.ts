@@ -14,7 +14,8 @@ export interface StudyProject {
 export interface CryptoAsset { id: string; system: string; owner: string; algorithm: string; protocol: string; assetType: string; dataSensitivity: string; longLivedData: boolean; migrationStatus: string; targetStandard: string; targetDate: string; notes: string; createdAt: string; updatedAt: string }
 interface StoreFile { version: 1; projects: StudyProject[] }
 const STORE_PATH = process.env.WORKSPACE_FILE ?? fileURLToPath(new URL('../../../.data/workspaces.json', import.meta.url));
-const EMPTY: StoreFile = { version: 1, projects: [] };
+/** A fresh empty document per read: `update` mutates the state it is given. */
+const emptyStore = (): StoreFile => ({ version: 1, projects: [] });
 
 export class WorkspaceStore {
   private queue: Promise<unknown> = Promise.resolve();
@@ -33,7 +34,7 @@ export class WorkspaceStore {
           }
       throw new Error('Workspace file has an unsupported format');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return EMPTY;
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return emptyStore();
       throw error;
     }
   }

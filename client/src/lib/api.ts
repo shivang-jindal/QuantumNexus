@@ -10,16 +10,33 @@ export class ApiError extends Error {
   }
 }
 
+interface ErrorPayload {
+  error?: { message?: string; issues?: Array<{ message?: string }> };
+}
+
+/** Parse a response body without letting malformed JSON mask the status. */
+function readJsonBody(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function errorMessage(payload: unknown, status: number): string {
+  const error = (payload as ErrorPayload | null)?.error;
+  return (
+    error?.message ??
+    (Array.isArray(error?.issues) ? error.issues[0]?.message : undefined) ??
+    `Request failed with ${status}`
+  );
+}
+
 async function parse<T>(response: Response): Promise<T> {
   const text = await response.text();
-  const payload = text ? JSON.parse(text) : null;
-  if (!response.ok) {
-    const message =
-      payload?.error?.message ??
-      (Array.isArray(payload?.error?.issues) && payload.error.issues[0]?.message) ??
-      `Request failed with ${response.status}`;
-    throw new ApiError(message, response.status);
-  }
+  const payload = readJsonBody(text);
+  if (!response.ok) throw new ApiError(errorMessage(payload, response.status), response.status);
   return payload as T;
 }
 
@@ -62,9 +79,8 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
 export async function apiDelete(path: string): Promise<void> {
   const response = await fetch(`${BASE}${path}`, { method: 'DELETE', credentials: 'include' });
   if (!response.ok) {
-    const text = await response.text();
-    const payload = text ? JSON.parse(text) : null;
-    throw new ApiError(payload?.error?.message ?? `Request failed with ${response.status}`, response.status);
+    const payload = readJsonBody(await response.text());
+    throw new ApiError(errorMessage(payload, response.status), response.status);
   }
 }
 
