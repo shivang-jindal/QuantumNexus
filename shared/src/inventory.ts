@@ -45,6 +45,56 @@ export interface AssetAssessment {
 
 const CLASSICAL_PUBLIC_KEY = /RSA|ECDSA|ECDH|DSA|Diffie.?Hellman|elliptic|Ed25519/i;
 
+/**
+ * Coarse algorithm family for a free-text algorithm label. Ordered: the
+ * post-quantum names are checked before the classical ones they resemble
+ * (ML-KEM is not RSA), and the specific classical families before the
+ * generic protocol words.
+ */
+const ALGORITHM_FAMILIES: ReadonlyArray<{ family: string; pattern: RegExp }> = [
+  { family: 'Post-quantum', pattern: /ML-?KEM|Kyber|ML-?DSA|Dilithium|SLH-?DSA|SPHINCS|Falcon|BIKE|HQC|Lattice/i },
+  { family: 'RSA', pattern: /\bRSA\b/i },
+  { family: 'Elliptic curve', pattern: /ECDSA|ECDH|Ed25519|Ed448|X25519|X448|\bEC\b|elliptic/i },
+  { family: 'Diffie-Hellman', pattern: /Diffie|Hellman|\bDH\b/i },
+  { family: 'DSA', pattern: /\bDSA\b/i },
+  { family: 'Symmetric', pattern: /AES|ChaCha|3DES|\bDES\b|Blowfish|Camellia|\bGCM\b|\bCBC\b|symmetric/i },
+  { family: 'Hash / MAC', pattern: /SHA|MD5|HMAC|BLAKE/i },
+  { family: 'TLS / protocol', pattern: /TLS|SSL|SSH|IPsec|IKE/i }
+];
+
+export function algorithmFamily(algorithm: string): string {
+  return ALGORITHM_FAMILIES.find((entry) => entry.pattern.test(algorithm))?.family ?? 'Other';
+}
+
+export interface AlgorithmFamilySummary {
+  family: string;
+  count: number;
+  longLived: number;
+  averageAttention: number;
+}
+
+/**
+ * How the inventory splits across algorithm families. The question a
+ * migration lead actually asks is "how much of the estate is RSA, how much
+ * is elliptic curve, and how much is already post-quantum", which neither the
+ * status nor the target-standard distribution answers.
+ */
+export function algorithmFamilies(assets: InventoryAssetLike[]): AlgorithmFamilySummary[] {
+  const groups = new Map<string, InventoryAssetLike[]>();
+  for (const asset of assets) {
+    const family = algorithmFamily(asset.algorithm);
+    groups.set(family, [...(groups.get(family) ?? []), asset]);
+  }
+  return [...groups.entries()]
+    .map(([family, members]) => ({
+      family,
+      count: members.length,
+      longLived: members.filter((member) => member.longLivedData).length,
+      averageAttention: round(members.reduce((sum, member) => sum + assessAsset(member).score, 0) / members.length)
+    }))
+    .sort((a, b) => b.count - a.count || a.family.localeCompare(b.family));
+}
+
 function bandFor(score: number): AttentionBand {
   if (score >= 70) return 'critical';
   if (score >= 45) return 'high';
@@ -153,6 +203,7 @@ export function buildInventoryReport(assets: InventoryAssetLike[], asOf = new Da
     byMigrationStatus: countBy(MIGRATION_STATUSES, (asset) => asset.migrationStatus, assets),
     byTargetStandard: countBy(TARGET_STANDARDS, (asset) => asset.targetStandard, assets),
     byDataSensitivity: countBy(DATA_SENSITIVITIES, (asset) => asset.dataSensitivity, assets),
+    byAlgorithmFamily: algorithmFamilies(assets),
     longLivedCount: assets.filter((asset) => asset.longLivedData).length,
     migratedCount: assets.filter((asset) => asset.migrationStatus === 'Migrated').length,
     inProgressCount: assets.filter((asset) => ['Planned', 'In progress'].includes(asset.migrationStatus)).length,

@@ -3,6 +3,8 @@ import request from 'supertest';
 
 import {
   INVENTORY_CSV_HEADER,
+  algorithmFamilies,
+  algorithmFamily,
   assessAsset,
   assetsToCsv,
   buildInventoryReport,
@@ -81,6 +83,24 @@ describe('inventory planning heuristics', () => {
     expect(best.score).toBe(0);
     expect(best.band).toBe('low');
     expect(best.factors).toEqual([]);
+  });
+
+  it('groups assets into algorithm families', () => {
+    expect(algorithmFamily('RSA-2048')).toBe('RSA');
+    expect(algorithmFamily('ECDSA P-256')).toBe('Elliptic curve');
+    expect(algorithmFamily('ML-KEM-768')).toBe('Post-quantum');
+    expect(algorithmFamily('AES-256-GCM')).toBe('Symmetric');
+    expect(algorithmFamily('mystery-cipher')).toBe('Other');
+
+    const families = algorithmFamilies([
+      asset({ algorithm: 'RSA-2048' }),
+      asset({ algorithm: 'RSA-OAEP', longLivedData: true }),
+      asset({ algorithm: 'ML-KEM' })
+    ]);
+    const rsa = families.find((entry) => entry.family === 'RSA');
+    expect(rsa).toMatchObject({ count: 2, longLived: 1 });
+    expect(rsa?.averageAttention).toBeGreaterThan(0);
+    expect(families[0]?.family).toBe('RSA');
   });
 
   it('aggregates readiness, status distributions, and overdue targets', () => {

@@ -90,7 +90,7 @@ Some sections below describe the original product vision and aspirational capabi
 ### Cryptographic inventory
 21. **Scoped records** — one workspace per system, team, or organization, holding metadata only: never key material.
 22. **Server-side views** — free-text search plus filters for migration status, target standard, sensitivity, and asset type, with name, recency, and attention sort orders.
-23. **Readiness report** — migration-status distribution, average attention score, long-lived-data count, overdue and due-soon targets, and a top-five attention queue.
+23. **Readiness report** — migration-status distribution, algorithm-family rollup (RSA, elliptic curve, post-quantum, symmetric…), average attention score, long-lived-data count, overdue and due-soon targets, and a top-five attention queue.
 24. **Per-record editing** — update any inventory field from the client editor or with a `PATCH` request.
 25. **Exports** — spreadsheet-safe CSV that follows the current filtered view, plus JSON.
 26. **Crypto-agility roadmap** — the inventory sequenced into five documented phases (discover, assess, plan, migrate, verify) with exit criteria, flags, overdue count and concrete next actions.

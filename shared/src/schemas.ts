@@ -179,6 +179,14 @@ export const inventoryReportSchema = z.object({
   byMigrationStatus: z.record(z.number().int().nonnegative()),
   byTargetStandard: z.record(z.number().int().nonnegative()),
   byDataSensitivity: z.record(z.number().int().nonnegative()),
+  byAlgorithmFamily: z.array(
+    z.object({
+      family: z.string().min(1),
+      count: z.number().int().nonnegative(),
+      longLived: z.number().int().nonnegative(),
+      averageAttention: z.number().min(0).max(100)
+    })
+  ),
   longLivedCount: z.number().int().nonnegative(),
   migratedCount: z.number().int().nonnegative(),
   inProgressCount: z.number().int().nonnegative(),

@@ -165,6 +165,19 @@ function ReadinessPanel({ report }: { report: InventoryReport }) {
               ))}
             </div>
           ) : null}
+          {report.byAlgorithmFamily.length ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {report.byAlgorithmFamily.map((entry) => (
+                <span
+                  key={entry.family}
+                  className="chip"
+                  title={`${entry.longLived} long-lived · average attention ${entry.averageAttention}`}
+                >
+                  {entry.family} · {entry.count}
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div>
